@@ -355,6 +355,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {
+                _ if !cfg.ai.t3 => l.toggle("T3 Code", tr("Read local account limits"), false, |c| c.ai.t3 = true),
                 Some(n) => {
                     let sub = format!("{} {}", tr("Found:"), plural(n as u64, "account with limits", "accounts with limits", ["konto z limitami", "konta z limitami", "kont z limitami"]));
                     l.toggle("T3 Code", &sub, cfg.ai.t3, |c| c.ai.t3 ^= true)
@@ -441,8 +442,9 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            l.toggle(tr("Screen time"), tr("Save time spent in each app on this PC"), cfg.feeds.screen_time, |c| c.feeds.screen_time ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("GitHub update checks are off by default. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -452,7 +454,7 @@ fn rows(l: &mut List, p: Page) {
             let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
             match (&u.stage, u.newer()) {
                 (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-                (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+                (_, Some(r)) => l.button(&title, &tr("Wisp {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
                 (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
                 (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),

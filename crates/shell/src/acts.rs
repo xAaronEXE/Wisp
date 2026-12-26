@@ -209,10 +209,8 @@ impl App {
             }
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::NotesClear => {
+                // Wait for Windows to confirm; the list is cleared only when it did.
                 let _ = self.to.notes.send(notify::Cmd::Clear);
-                self.st.notes.clear();
-                self.st.toast = None;
-                self.dirty |= topic::NOTES;
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {

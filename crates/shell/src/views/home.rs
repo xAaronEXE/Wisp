@@ -100,7 +100,18 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.segments(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list_h = LIST;
+        if on == Tab::Notes && !st.notes.is_empty() {
+            // Kept outside the scrolling list, so it is always one click away.
+            let bar = a.cut_top(30.0);
+            let hint = ui.p.measure(tr("Dismisses them in Windows too"), 11.5, 400);
+            let bw = (bar.w - hint - 14.0).max(140.0);
+            ui.button(rect(bar.x, bar.y, bw, 30.0), Some(g::CLOSE), tr("Clear all notifications"), Kind::Normal, Act::NotesClear);
+            ui.right(tr("Dismisses them in Windows too"), rect(bar.right() - hint - 2.0, bar.y, hint + 2.0, 30.0), 11.5, 400, c.dim);
+            a.cut_top(6.0);
+            list_h -= 36.0;
+        }
+        let mut list = a.cut_top(list_h);
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
@@ -119,7 +130,7 @@ pub fn draw(ui: &mut Ui) {
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
             }
         } else {
-            let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
+            let extra = if on == Tab::Stash { 34.0 } else { 0.0 };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
@@ -321,7 +332,6 @@ pub fn body(ui: &mut Ui) {
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
     }
 }

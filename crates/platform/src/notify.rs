@@ -30,6 +30,8 @@ pub enum Event {
     Denied,
     /// Everything there is, and which of it is new.
     All(Vec<Note>, Vec<u32>),
+    /// Windows accepted or refused a request to clear every notification.
+    Cleared(bool),
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Cmd {
@@ -110,7 +112,9 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     let _ = l.RemoveNotification(id);
                 }
                 Ok(Cmd::Clear) => {
-                    let _ = l.ClearNotifications();
+                    let ok = allowed(l.GetAccessStatus()) && l.ClearNotifications().is_ok();
+                    post(Event::Cleared(ok));
+                    continue;
                 }
                 Ok(Cmd::Look) | Err(RecvTimeoutError::Timeout) => {}
                 Err(_) => break,

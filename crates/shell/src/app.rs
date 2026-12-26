@@ -227,6 +227,14 @@ pub fn file(name: &str) -> PathBuf {
 }
 
 impl App {
+    fn notification_service(cfg: &Config, link: &Link) -> Sender<notify::Cmd> {
+        if cfg.needs_notifications() {
+            notify::start(link.post(Msg::Notes))
+        } else {
+            std::sync::mpsc::channel().0
+        }
+    }
+
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
         let cfg = Config::load(&file("config.toml"));
@@ -249,7 +257,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
-            notes: notify::start(link.post(Msg::Notes)),
+            notes: Self::notification_service(&st.cfg, &link),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
@@ -1434,7 +1442,7 @@ impl App {
         let now = util::now();
         let secs = now - self.used.1;
         self.used.1 = now;
-        if self.visible && (1..=300).contains(&secs) && util::idle_seconds() < 180 && !self.used.0.is_empty() {
+        if self.st.cfg.feeds.screen_time && self.visible && (1..=300).contains(&secs) && util::idle_seconds() < 180 && !self.used.0.is_empty() {
             let id = self.used.0.clone();
             self.st.screen.add(self.st.today(), &id, secs);
             self.unsaved.screen = true;
@@ -1639,7 +1647,20 @@ impl App {
     // Things that happen to the user.
 
     fn notes(&mut self, e: notify::Event) {
+        let cfg = &self.st.cfg;
+        if !cfg.needs_notifications() {
+            return;
+        }
         match e {
+            notify::Event::Cleared(true) => {
+                self.st.notes.clear();
+                self.st.notes_denied = false;
+                self.st.toast = None;
+                self.dirty |= topic::NOTES;
+            }
+            notify::Event::Cleared(false) => {
+                self.say(tr("Windows did not clear the notifications"), tr("The list is still here"));
+            }
             notify::Event::Denied => self.st.notes_denied = true,
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
@@ -1849,8 +1870,8 @@ impl App {
         self.after(Tick::Clean, 40_000);
         let own = own.to_string();
         match news {
-            Some(News::Updated) => self.say_update(&tr("Smooth is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Smooth {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) => self.say_update(&tr("Wisp is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("Wisp {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
     }
@@ -1895,7 +1916,7 @@ impl App {
             if looking {
                 return;
             }
-            self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("Wisp {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// A timer goes on in the next copy.
@@ -1954,6 +1975,16 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if now.feeds.screen_time != was.feeds.screen_time {
+            self.used.1 = util::now();
+        }
+        let listens = |c: &Config| c.needs_notifications();
+        if listens(&now) != listens(&was) {
+            self.to.notes = Self::notification_service(&now, &self.link);
+            self.st.notes.clear();
+            self.st.notes_denied = false;
+            self.dirty |= topic::NOTES;
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
