@@ -11,6 +11,10 @@ license.workspace = true
 name = "wisp"
 path = "src/main.rs"
 
+[[bin]]
+name = "wisp-recover"
+path = "src/bin/wisp-recover.rs"
+
 [dependencies]
 smooth-core.workspace = true
 smooth-motion.workspace = true

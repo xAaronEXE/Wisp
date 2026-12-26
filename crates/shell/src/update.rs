@@ -51,6 +51,10 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
 }
 
 pub fn look(link: &Link) {
+    if !release::FEED_READY {
+        link.send(Msg::Release(Answer::Nothing));
+        return;
+    }
     let link = link.clone();
     thread("update", move || {
         let path = format!("repos/{REPO}/releases/latest");

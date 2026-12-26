@@ -1884,6 +1884,9 @@ impl App {
         }
     }
     pub fn look_for_update(&mut self) {
+        if !smooth_core::release::FEED_READY {
+            return;
+        }
         if !self.st.update.busy() {
             self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;

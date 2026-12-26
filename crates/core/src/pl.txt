@@ -507,3 +507,4 @@ Screenshots = Zrzuty ekranu
 They wait in the pill for a moment, to be dragged where you need them = Czekają chwilę w pigułce, by przeciągnąć je, gdzie trzeba
 Read local account limits = Odczytuj lokalne limity kont
 Save time spent in each app on this PC = Zapisuj czas spędzony w każdej aplikacji na tym komputerze
+Local build: update checks are off until a release feed exists = Kompilacja lokalna: sprawdzanie aktualizacji jest wyłączone, dopóki nie istnieje kanał wydań

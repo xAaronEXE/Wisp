@@ -28,12 +28,15 @@ use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
 const HELP: &str = "wisp [option]
-  (nothing)     start, or open the settings of the running copy
-  --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
-  --quit        end the running copy
-  --restore     bring the Windows taskbar back
-  --install     copy to your programs, with a shortcut
-  --uninstall   remove that copy
+  (nothing)          start, or open the settings of the running copy
+  --try              start beside the Windows taskbar: nothing is hidden, no keys are taken
+  --quit             end the running copy
+  --restore          bring the Windows taskbar back
+  --install          copy to your programs, with a shortcut
+  --uninstall        remove that copy
+  --import-from DIR  copy non-sensitive preferences from an older Wisp profile
+  --standalone       check whether standalone shell mode is supported here
+  --capabilities     show the operating-mode capability table
   --version";
 
 /// How long to wait for Explorer where there is nothing else to do.
@@ -43,7 +46,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version") {
+    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version" | "--import-from" | "--standalone" | "--capabilities") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -76,12 +79,79 @@ fn main() {
         }
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
-        "--claude-statusline" => install::claude_line(),
+        "--wisp-statusline" => install::claude_line(),
+        "--import-from" => {
+            let src = std::path::PathBuf::from(arg(1));
+            if first != "--import-from" || arg(1).is_empty() {
+                eprintln!("missing folder\n{HELP}");
+                std::process::exit(2);
+            }
+            match smooth_core::profile::import_from_dirs(std::path::Path::new(&src), &util::data_dir()) {
+                Ok(fields) => println!("Imported {} fields into {}:\n{}", fields.len(), util::data_dir().display(), fields.join(", ")),
+                Err(e) => {
+                    eprintln!("Import failed: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "--capabilities" => {
+            let edition = util::edition_id();
+            println!(
+                "{} {} on Windows edition {} (standalone supported: {})",
+                smooth_core::APP,
+                env!("CARGO_PKG_VERSION"),
+                if edition.is_empty() { "unknown" } else { &edition },
+                smooth_core::mode::edition_supports_standalone(&edition)
+            );
+            println!(
+                "preview: supported; compatible: supported; standalone: {}",
+                smooth_core::mode::standalone_block_reason(&edition).unwrap_or("experimental and not enabled for sign-in in this build")
+            );
+            println!("Windows keeps the lock screen, Ctrl+Alt+Delete, UAC, credential prompts, servicing, drivers, DWM and policy.");
+        }
+        "--standalone" => {
+            let edition = util::edition_id();
+            match smooth_core::mode::standalone_block_reason(&edition) {
+                Some(why) => {
+                    eprintln!("Standalone mode refused: {why} (edition: {}).", if edition.is_empty() { "unknown" } else { &edition });
+                    std::process::exit(3);
+                }
+                None => {
+                    eprintln!("Standalone mode is not enabled in this build. It needs a supported sign-in test, recovery validation and explicit opt-in. Nothing was changed.");
+                    std::process::exit(3);
+                }
+            }
+        }
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {
             eprintln!("unknown option: {other}\n{HELP}");
             std::process::exit(2);
+        }
+    }
+}
+
+/// Written before anything is hidden. Preview deliberately writes no recovery record.
+fn begin_record(trial: bool) {
+    if trial {
+        return;
+    }
+    let dir = util::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let prev = smooth_core::recovery::load(&dir).ok();
+    let r = smooth_core::recovery::begin(prev.as_ref(), env!("CARGO_PKG_VERSION"), &util::user_name(), util::session_id(), std::process::id(), "compatible", util::now());
+    let _ = smooth_core::recovery::save(&dir, &r);
+}
+
+fn end_record(trial: bool) {
+    if trial {
+        return;
+    }
+    let dir = util::data_dir();
+    if let Ok(mut r) = smooth_core::recovery::load(&dir) {
+        if r.product == smooth_core::APP && r.pid == std::process::id() {
+            r.ready = true;
+            let _ = smooth_core::recovery::save(&dir, &r);
         }
     }
 }
@@ -97,8 +167,9 @@ fn run(trial: bool) {
         }
     }
     let var = |k: &str| std::env::var(k).ok();
-    let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
+    let screens = var("WISP_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
+    let how = app::Run { trial, hands_off: var("WISP_TEST").is_some(), screens };
+    begin_record(trial);
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
@@ -111,7 +182,7 @@ fn run(trial: bool) {
         before(p);
     }));
     match std::panic::catch_unwind(|| app::start(how)) {
-        Ok(Ok(())) => {}
+        Ok(Ok(())) => end_record(trial),
         Ok(Err(e)) => {
             taskbar::give_back(PATIENCE);
             install::failed(&e);

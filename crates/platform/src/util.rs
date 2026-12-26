@@ -35,13 +35,28 @@ pub fn take(p: PWSTR) -> String {
     }
 }
 
-/// `%LOCALAPPDATA%\Wisp`, or `WISP_HOME` for tests and portable use.
+/// `%LOCALAPPDATA%\WispDesktop`, or `WISP_HOME` for tests and portable use.
+/// The legacy Wisp 0.5.0 folder (`%LOCALAPPDATA%\Wisp`) is never read or written here.
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("WISP_HOME") {
+    if let Some(p) = std::env::var_os(smooth_core::HOME_VAR) {
         return p.into();
     }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join(smooth_core::APP)
+    base.join(smooth_core::APP_ID)
+}
+
+/// The Windows edition id, e.g. `Core` (Home) or `Enterprise`.
+pub fn edition_id() -> String {
+    reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID").unwrap_or_default()
+}
+
+/// The Windows session this process belongs to.
+pub fn session_id() -> u32 {
+    let mut s = 0u32;
+    unsafe {
+        let _ = windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(GetCurrentProcessId(), &mut s);
+    }
+    s
 }
 
 pub fn now() -> i64 {
