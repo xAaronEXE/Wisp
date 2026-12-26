@@ -12,6 +12,23 @@ not connected with Microsoft. It is derived from [Smooth](https://github.com/fur
 
 ![Wisp bar](docs/screenshots/bar.png)
 
+## Startup, games and bar height
+
+Run `wisp.exe` directly from a permanent folder. Enable **Start with Windows** in
+Settings to start it at sign-in. Keep only one of Wisp and WispLite enabled at a time
+so they don't compete for the same keys and taskbar. Preview mode leaves Windows in control.
+
+With **Replace the taskbar** on and hiding set to **Never**, the default reservation
+for maximized windows is one pill high plus the edge margin (54 logical pixels at normal
+size).
+In a full-screen game, **Step aside for games** hides the bar. If **Windows key** is
+enabled, tapping either Windows key opens Wisp Start. Win shortcuts, Alt+Tab and
+media keys pass through during game mode.
+
+The startup toggle applies to this exact executable. After moving or installing a new copy,
+check the toggle again. Windows Startup Apps settings take precedence. A recovery helper
+restores the taskbar after an unexpected exit. It never restarts the app.
+
 ## Current state (version 0.8.0)
 
 Wisp now has the guarded pieces of a standalone shell: desktop layer, Shell Launcher
@@ -78,7 +95,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **202 passed, 0 failed, 1 ignored**. Details
+`target/release/wisp-standalone.exe`. Tests: **210 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

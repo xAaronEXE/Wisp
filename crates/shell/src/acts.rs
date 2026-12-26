@@ -358,9 +358,20 @@ impl App {
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
+            Act::ToggleDock => {
+                let hidden = !self.st.cfg.bar.hidden;
+                if hidden {
+                    self.close(false);
+                    self.close_menu();
+                }
+                self.set(|c| c.bar.hidden = hidden);
+                self.dirty |= topic::ALL;
+            }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
-                if let Err(e) = crate::install::set_autostart(on) {
+                if self.run.trial || self.run.standalone {
+                    self.say(tr("Start with Windows"), tr("Open the app in normal mode to change startup."));
+                } else if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
                 }
                 self.st.autostart = crate::install::autostart();

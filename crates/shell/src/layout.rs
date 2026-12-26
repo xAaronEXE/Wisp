@@ -10,8 +10,8 @@ use std::cmp::Ordering;
 
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
-/// The strip kept free for the bar.
-pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
+/// Keep the resting pill flush with the edge. Popovers still use MARGIN.
+pub const STRIP: f32 = bar::PILL_H;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
@@ -50,7 +50,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
     }
     let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
+    let line = if bottom { ctx.h - STRIP / 2.0 } else { STRIP / 2.0 };
     let place = |p: Placed<Island>| {
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
         let h = match grown {
@@ -64,10 +64,25 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     placed.into_iter().map(place).collect()
 }
 
+/// Where the hide/show button sits: at the right end of the row, or alone at the bottom center
+/// when the icons are put away.
+pub fn dock(st: &State, ctx: Ctx, row: &[(Island, Rect)], hidden: bool) -> Rect {
+    let (w, h) = bar::DOCK_SIZE;
+    let bottom = st.cfg.bar.edge == Edge::Bottom;
+    if hidden {
+        let y = if bottom { ctx.h - MARGIN - h } else { MARGIN };
+        return rect(((ctx.w - w) / 2.0).round(), y, w, h);
+    }
+    let right = row.iter().map(|(_, r)| r.right()).fold(0.0f32, f32::max);
+    let line = if bottom { ctx.h - STRIP / 2.0 } else { STRIP / 2.0 };
+    let x = (right + GAP).min(ctx.w - MARGIN - w).max(MARGIN);
+    rect(x.round(), (line - h / 2.0).round(), w, h)
+}
+
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
-    let inset = MARGIN + bar::pill_height(st) + gap;
+    let inset = bar::pill_height(st) + gap;
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));
     let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
@@ -78,8 +93,8 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
-    let bottom = ctx.h - MARGIN - bar::PILL_H;
-    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + bar::PILL_H - 3.0) + gap };
+    let bottom = ctx.h - STRIP;
+    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(STRIP - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
@@ -152,6 +167,21 @@ mod tests {
         }
     }
     #[test]
+    fn resting_row_fits_exactly_one_pill() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        for edge in [Edge::Bottom, Edge::Top] {
+            st.cfg.bar.edge = edge;
+            let y = if edge == Edge::Bottom { ctx.h - STRIP } else { 0.0 };
+            for (kind, r) in islands(&st, &sh, &mut ctx, None) {
+                assert!(r.y >= y && r.bottom() <= y + STRIP);
+                if kind == Island::Pill {
+                    assert_eq!((r.y, r.h), (y, STRIP));
+                }
+            }
+        }
+    }
+    #[test]
     fn popovers_clear_the_bar_on_both_edges() {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (800.0, 600.0), (540.0, 960.0)] {
@@ -183,7 +213,7 @@ mod tests {
             let r = popover(&st, ctx, button, size);
             assert_eq!((r.w, r.h), size);
             assert_eq!(r.cx(), button.cx());
-            assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
+            assert_eq!(r.bottom(), ctx.h - STRIP - 10.0);
         }
     }
     #[test]
@@ -199,6 +229,27 @@ mod tests {
             }
             let (first, last) = (v[0].1, v[v.len() - 1].1);
             assert!(first.x >= MARGIN && (first.x - (w - last.right())).abs() <= 1.0, "{first:?} {last:?} on {w}");
+        }
+    }
+    #[test]
+    fn the_dock_sits_by_the_row_or_alone_in_the_middle() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+            for edge in [Edge::Bottom, Edge::Top] {
+                let (mut ctx, mut st) = screen(w, h);
+                st.cfg.bar.edge = edge;
+                let row = islands(&st, &sh, &mut ctx, None);
+                let shown = super::dock(&st, ctx, &row, false);
+                let right = row.iter().map(|(_, r)| r.right()).fold(0.0f32, f32::max);
+                assert!(shown.x >= right && shown.right() <= w - MARGIN, "{shown:?} {right} on {w}x{h}");
+                assert!(shown.y >= 0.0 && shown.bottom() <= h);
+                let hidden = super::dock(&st, ctx, &row, true);
+                assert!((hidden.cx() - w / 2.0).abs() <= 0.5 && hidden.bottom() <= h && hidden.x >= MARGIN);
+                match edge {
+                    Edge::Bottom => assert!(hidden.bottom() <= h && hidden.bottom() >= h - MARGIN - hidden.h),
+                    Edge::Top => assert!(hidden.y == MARGIN),
+                }
+            }
         }
     }
     #[test]

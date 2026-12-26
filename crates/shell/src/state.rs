@@ -43,6 +43,7 @@ pub enum What {
     Carried(isize),
     Menu(Menu),
     Tip(String),
+    Dock,
     Settings(Page),
     Welcome(u8),
 }
@@ -218,6 +219,7 @@ pub enum Act {
     LookForUpdate,
     Update,
     ColorPicker,
+    ToggleDock,
     Quit,
     RestartExplorer,
 }

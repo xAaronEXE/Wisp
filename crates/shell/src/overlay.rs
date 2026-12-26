@@ -125,6 +125,7 @@ pub enum Slot {
     Menu,
     Sheet,
     Pop,
+    Dock,
     Bar(Island),
 }
 
@@ -152,6 +153,8 @@ pub struct Overlay {
     pop: Option<Surface>,
     sheet: Option<Surface>,
     menu: Option<Surface>,
+    /// The small hide/show button. It stays when the icons are put away.
+    dock: Option<Surface>,
     tip: Option<Surface>,
     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
     cargo: Option<Surface>,
@@ -171,6 +174,9 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    input_hidden: bool,
+    /// A game has the screen; not even the hide/show button stays.
+    parked: bool,
     hide_at: Option<Instant>,
 }
 
@@ -217,6 +223,7 @@ impl Overlay {
             pop: None,
             sheet: None,
             menu: None,
+            dock: None,
             tip: None,
             cargo: None,
             target: None,
@@ -229,6 +236,8 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
+            input_hidden: false,
+            parked: false,
             hide_at: None,
         };
         win::visible(show, true);
@@ -263,7 +272,7 @@ impl Overlay {
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.dock, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
@@ -281,7 +290,7 @@ impl Overlay {
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
-        let (m, h) = (&self.m, ((layout::STRIP + 4.0 - layout::MARGIN) * self.scale).round() as i32);
+        let (m, h) = (&self.m, (layout::STRIP * self.scale).round() as i32);
         match st.cfg.bar.edge {
             Edge::Bottom => (m.x, m.y + m.h - h, m.x + m.w, m.y + m.h),
             Edge::Top => (m.x, m.y, m.x + m.w, m.y + h),
@@ -378,7 +387,34 @@ impl Overlay {
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
+        // The hide/show button: beside the row while it is out, alone at the edge when it is away.
+        let dock_at = (!self.kept_off && !self.parked).then(|| layout::dock(st, self.ctx, &places, st.cfg.bar.hidden));
+        // The restore button shares the bar window and must survive the slide-out.
+        if dock_at.is_some() && self.side == Side::Gone {
+            if self.dock.is_none() {
+                self.wake();
+            }
+            self.hide_at = None;
+        } else if dock_at.is_none() && self.dock.is_some() && self.side == Side::Gone {
+            self.hide_at = Some(Instant::now());
+        }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+
+        match (self.dock.as_mut(), dock_at) {
+            (Some(s), Some(r)) => s.update(&cx, &What::Dock, r, dirty, motion.follow().filter(|_| s.what == What::Dock))?,
+            (None, Some(r)) => {
+                let s = Surface::new(&cx, &self.style, size, &What::Dock, r, (0.5, 0.5))?;
+                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover())?;
+                self.dock = Some(s);
+            }
+            (Some(_), None) => {
+                let s = self.dock.take().unwrap();
+                s.glass.pop_out(motion.popover())?;
+                self.leaving.push((s, None));
+            }
+            (None, None) => {}
+        }
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
@@ -527,7 +563,7 @@ impl Overlay {
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
-        if self.side != Side::Here && !self.kept_off {
+        if self.side != Side::Here && !self.kept_off && !st.cfg.bar.hidden {
             // A thread at the edge brings the bar back.
             let strip = (2.0 * k).round().max(2.0) as i32;
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
@@ -535,8 +571,12 @@ impl Overlay {
         }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| b.1.rect).collect();
         for r in resting {
-            let r = px(self.to_the_edge(st, r), k);
+            let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
+        }
+        if let Some(s) = &self.dock {
+            let r = px(s.rect, k);
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
         }
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
@@ -545,15 +585,6 @@ impl Overlay {
         if v != self.region {
             win::region(self.input, &v);
             self.region = v;
-        }
-    }
-
-    /// The part between the middle of an island and the edge of the screen. It belongs to the island
-    /// too: the edge is easy to hit, and the pointer is there when it has called the bar.
-    fn to_the_edge(&self, st: &State, r: Rect) -> Rect {
-        match st.cfg.bar.edge {
-            Edge::Bottom => rect(r.x, r.cy(), r.w, self.ctx.h - r.cy()),
-            Edge::Top => rect(r.x, 0.0, r.w, r.cy()),
         }
     }
 
@@ -582,6 +613,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
+            Slot::Dock => self.dock.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
     }
@@ -592,20 +624,20 @@ impl Overlay {
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
+            Slot::Dock => self.dock.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
         }?;
         Some(f(&cx, surface))
     }
     /// What is at a point, from the top layer down.
-    pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
+    pub fn hit(&self, _st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
+        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Dock];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
-            let below = || matches!(f.what, What::Island(_)).then(|| self.to_the_edge(st, f.rect)).filter(|e| e.contains(x, y)).map(|_| (x - f.rect.x, f.rect.h / 2.0));
-            let (lx, ly) = f.local(x, y).or_else(below)?;
+            let (lx, ly) = f.local(x, y)?;
             Some((s, f.page.hit(lx, ly)))
         })
     }
@@ -794,9 +826,19 @@ impl Overlay {
             let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.bounce()));
         }
     }
-    /// For games: not even the thread at the edge stays.
-    pub fn vanish(&self, gone: bool) {
-        win::visible(self.input, !gone);
+    /// For games: hide the whole overlay, unless Wisp itself is open.
+    pub fn vanish(&mut self, gone: bool) {
+        if self.input_hidden != gone {
+            self.input_hidden = gone;
+            win::visible(self.input, !gone);
+            if !gone {
+                win::raise(self.input);
+            }
+        }
+    }
+    /// A game has the screen: the hide/show button stays away.
+    pub fn park(&mut self, on: bool) {
+        self.parked = on;
     }
 
     /// Finish what was scheduled. Returns when to look again.

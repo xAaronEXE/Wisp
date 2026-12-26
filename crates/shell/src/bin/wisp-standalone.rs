@@ -1,3 +1,4 @@
+#![windows_subsystem = "windows"]
 //! Launcher registered with Microsoft Shell Launcher on supported editions.
 //!
 //! It performs no desktop work itself. It checks the consent and validation records, then

@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 mod acts;
 mod app;
 mod clips;
@@ -51,21 +51,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(
-        first,
-        "--render"
-            | "--help"
-            | "-h"
-            | "/?"
-            | "--version"
-            | "--import-from"
-            | "--standalone"
-            | "--standalone-status"
-            | "--standalone-enable"
-            | "--standalone-disable"
-            | "--standalone-session"
-            | "--capabilities"
-    ) {
+    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version" | "--import-from" | "--standalone" | "--standalone-status" | "--standalone-enable" | "--standalone-disable" | "--capabilities")
+    {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -95,8 +82,10 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        "--guard" => guard::detach(arg(1).parse().unwrap_or(0), arg(2) != "0"),
-        "--watch" => guard::watch(arg(1).parse().unwrap_or(0), arg(2) != "0"),
+        "--watch" => match arg(1).parse::<u32>() {
+            Ok(pid) if pid != 0 && pid != std::process::id() => guard::watch(pid),
+            _ => std::process::exit(2),
+        },
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--restore" => taskbar::restore(),
@@ -191,11 +180,7 @@ fn run(trial: bool, standalone: bool) {
     if !trial && !standalone {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
-        guard::start(true);
-    }
-    if standalone {
-        // Restarting a crashed standalone shell is the wrapper's job, not the guard's.
-        guard::start(false);
+        guard::start();
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |p| {

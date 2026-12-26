@@ -42,7 +42,7 @@ notification text, clipboard data, paths to user files or secrets.
   `WESL_UserSetting.SetEnabled($false)` / clears the Wisp assignment for this SID; Safe
   Mode and repeated runs are fine; on Home it reports nothing is registered);
 - when the record is not ready or the owner check fails: `DisableAutostart` (delete only
-  `Run\WispDesktop` and its StartupApproved value) and `KeepRecordForSafeMode`.
+  `Run\WispDesktop` and preserve the Windows StartupApproved setting) and `KeepRecordForSafeMode`.
 
 ## Tool: `wisp-recover.exe`
 

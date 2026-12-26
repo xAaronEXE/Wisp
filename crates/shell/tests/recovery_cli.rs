@@ -68,10 +68,11 @@ fn standalone_cli_is_gated_and_reversible_without_registration() {
 #[test]
 fn restore_is_repeatable_and_reset_keeps_damaged_config() {
     let home = sandbox("reset");
+    smooth_core::recovery::save(&home, &Default::default()).unwrap();
     for _ in 0..2 {
         let r = run(&home, &["--restore"]);
         assert!(r.status.success());
-        assert!(String::from_utf8_lossy(&r.stdout).contains("Windows taskbar"));
+        assert!(String::from_utf8_lossy(&r.stdout).contains("startup registry values untouched"));
     }
     // A damaged config is moved aside, and the newest backup is restored.
     std::fs::write(home.join("config.toml.backup-100"), "[look]\ntheme = \"light\"\n").unwrap();

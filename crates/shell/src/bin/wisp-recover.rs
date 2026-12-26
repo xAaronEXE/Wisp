@@ -15,7 +15,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const HELP: &str = "wisp-recover [option]
   --status        show profile, edition and recovery state
   --restore       bring the Windows taskbar back, stop Wisp starting with Windows and remove Shell Launcher registration
@@ -98,33 +97,17 @@ fn status() -> i32 {
 
 /// Idempotent: repeated calls have the same effect and succeed.
 fn restore() -> i32 {
-    taskbar::restore();
-    if let Ok(r) = recovery::load(&data()) {
-        for action in recovery::rollback_plan(&r, owner_ok(&r)) {
-            match action {
-                recovery::Action::DisableAutostart => {
-                    util::reg_delete(HKEY_CURRENT_USER, RUN, smooth_core::APP_ID);
-                    util::reg_delete(HKEY_CURRENT_USER, APPROVED, smooth_core::APP_ID);
-                }
-                recovery::Action::KeepRecordForSafeMode => {}
-                recovery::Action::RestoreTaskbar => {}
-                recovery::Action::RemoveShellRegistration => {}
-            }
-        }
-    }
-    // Shell Launcher removal does not depend on a readable recovery record. This uses the
-    // current user SID, so it only ever removes the caller's own registration.
     if std::env::var_os("WISP_TEST").is_some() {
-        println!("(test mode: Shell Launcher registration left untouched)");
-    } else {
-        println!("Shell Launcher: {}", shellreg::disable_for_recovery());
+        println!("Test mode leaves the Windows taskbar, shell registration and startup registry values untouched.");
+        return 0;
     }
-    // Always clear Wisp's own startup entry; never touch another product's value.
-    if std::env::var_os("WISP_TEST").is_none() {
-        util::reg_delete(HKEY_CURRENT_USER, RUN, smooth_core::APP_ID);
-        util::reg_delete(HKEY_CURRENT_USER, APPROVED, smooth_core::APP_ID);
-    } else {
-        println!("(test mode: startup registry values left untouched)");
+    taskbar::restore();
+    println!("Shell Launcher: {}", shellreg::disable_for_recovery());
+    // Explicit recovery clears only this product's Run entry, even without a readable record.
+    util::reg_delete(HKEY_CURRENT_USER, RUN, smooth_core::APP_ID);
+    if util::reg_text(HKEY_CURRENT_USER, RUN, smooth_core::APP_ID).is_some() {
+        eprintln!("Could not clear Wisp's startup entry.");
+        return 1;
     }
     if taskbar::hidden() {
         println!("Taskbar restore was requested, but Explorer has not answered yet or is not running.");

@@ -21,6 +21,20 @@ const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
+/// The small button that hides or shows the floating bar.
+pub const DOCK_SIZE: (f32, f32) = (40.0, 24.0);
+
+/// The hide/show button: a chevron down when the icons are out, up when they are away.
+pub fn dock(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let hidden = st.cfg.bar.hidden;
+    let label = tr(if hidden { "Show bar" } else { "Hide bar" });
+    let a = ui.p.area();
+    let s = ui.spot(a, label, a.h / 2.0, Act::ToggleDock);
+    s.tip = Some(label.into());
+    let q = a.center(14.0, 14.0);
+    ui.p.icon(if hidden { g::UP } else { g::DOWN }, q, 12.0, c.dim);
+}
 
 /// Lays things out from left to right. Without a painter it only measures.
 struct Flow<'u, 'a, 'p> {
