@@ -18,11 +18,11 @@ cargo build --release --locked
 | --- | --- |
 | fmt | clean |
 | clippy `-D warnings` (all targets) | clean |
-| tests | **195 passed, 0 failed, 1 ignored** |
+| tests | **202 passed, 0 failed, 1 ignored** |
 | release build | `wisp.exe` (3,691,008 bytes), `wisp-recover.exe` (562,688 bytes), `wisp-standalone.exe` (365,568 bytes) |
 
-Test totals (0.7.0): core unit 114, platform 6, core integration 6, layout suite 31 (+1
-ignored, needs game history), store 4, shell 31, recovery/standalone CLI integration 3.
+Test totals (0.7.0): core unit 117, platform 6, core integration 6, layout suite 31 (+1
+ignored, needs game history), store 4, shell 35, recovery/standalone CLI integration 3.
 Doc-tests 0.
 
 New tests cover:
@@ -40,8 +40,12 @@ New tests cover:
   shows blocked gates, `--standalone`, `--standalone-enable --yes` and
   `--standalone-session` exit 3 on Home, a refused enable writes no consent,
   `--standalone-disable` turns consent off, `--help` lists new options).
-- `standalone` core: registration/session gates, consent and validation round trip,
-  desktop scan/sort/dedupe, grid and hit test, session event mapping.
+- `standalone` core: registration/session gates, consent and validation round trip
+  (including a record with a UTF-8 byte order mark), desktop scan/sort/dedupe, item name
+  rules, rename and delete checks on temp folders.
+- Desktop layer unit tests (no window): scale sanitising, paint cells against physical
+  clicks at 100–300% scale and several resolutions, menu/confirmation/rename hit areas,
+  and keeping a newer view when an old view closes.
 - `shellreg` platform: SID format, `WESL_UserSetting` scripts with quote escaping, status
   parsing, Safe Mode false on the test host.
 
@@ -58,6 +62,9 @@ New tests cover:
 - `wisp.exe --version` → `Wisp 0.7.0`; `--standalone-status`, `--standalone` (exit 3),
   `--render desktop` on isolated profiles (`docs/screenshots/standalone-desktop.png`).
 - `wisp-standalone.exe` was built and packaged but never launched.
+- Desktop file operations: core tests cover name rules, rename and delete checks on temp
+  folders only. The live right-click menu, rename box, confirmation dialog and Recycle Bin
+  move were compiled and rendered but not clicked through in a standalone session.
 
 ## Not tested on this machine
 
@@ -68,3 +75,7 @@ New tests cover:
 - Standalone mode on Enterprise/Education in a VM was not possible here; the VM validation
   script was not run and no validation record exists. Shell Launcher registration/removal,
   the desktop layer window, tray-host takeover and sign-in as Wisp were not executed.
+- `scripts/standalone-vm-check.ps1` passes the Windows PowerShell 5.1 parser check. It was
+  not run end to end: this host is Windows 11 Home, and the script refuses unsupported
+  editions. The temporary record, resume, `-Abort` cleanup and final record write are
+  therefore designed and parsed, not observed on an Enterprise/Education VM.

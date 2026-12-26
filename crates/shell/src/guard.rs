@@ -11,23 +11,26 @@ use windows::Win32::System::Threading::*;
 /// What a program that has panicked ends with.
 pub const PANIC: u32 = 101;
 
-fn spawn(how: &str, pid: u32) {
+fn spawn(how: &str, pid: u32, relaunch: bool) {
     if let Ok(exe) = std::env::current_exe() {
         // Its own process group, so closing a console does not take it along.
-        let _ = Command::new(exe).args([how, &pid.to_string()]).creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn();
+        let flag = if relaunch { "1" } else { "0" };
+        let _ = Command::new(exe).args([how, &pid.to_string(), flag]).creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn();
     }
 }
-pub fn start() {
-    spawn("--guard", std::process::id());
+/// `relaunch` is false in standalone mode: Shell Launcher and the wrapper own restart and
+/// fallback there, and starting a plain `wisp.exe` would start compatible mode as the shell.
+pub fn start(relaunch: bool) {
+    spawn("--guard", std::process::id(), relaunch);
 }
 /// The guard is started by a process that ends at once. That way it belongs to nobody, and
 /// "End process tree" in Task Manager does not reach it.
-pub fn detach(pid: u32) {
-    spawn("--watch", pid);
+pub fn detach(pid: u32, relaunch: bool) {
+    spawn("--watch", pid, relaunch);
 }
 
 /// The guard itself.
-pub fn watch(pid: u32) {
+pub fn watch(pid: u32, relaunch: bool) {
     let code = unsafe {
         let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return taskbar::restore();
@@ -50,7 +53,7 @@ pub fn watch(pid: u32) {
     taskbar::settle();
     // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
     let (code, lived) = code;
-    if (code == PANIC || code >= 0xC000_0000) && lived > 60 {
+    if relaunch && (code == PANIC || code >= 0xC000_0000) && lived > 60 {
         if let Ok(exe) = std::env::current_exe() {
             let _ = Command::new(exe).spawn();
         }

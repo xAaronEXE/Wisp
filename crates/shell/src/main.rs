@@ -95,8 +95,8 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
-        "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
+        "--guard" => guard::detach(arg(1).parse().unwrap_or(0), arg(2) != "0"),
+        "--watch" => guard::watch(arg(1).parse().unwrap_or(0), arg(2) != "0"),
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--restore" => taskbar::restore(),
@@ -191,10 +191,11 @@ fn run(trial: bool, standalone: bool) {
     if !trial && !standalone {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
-        guard::start();
+        guard::start(true);
     }
     if standalone {
-        guard::start();
+        // Restarting a crashed standalone shell is the wrapper's job, not the guard's.
+        guard::start(false);
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |p| {

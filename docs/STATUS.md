@@ -57,5 +57,8 @@ Home (`EditionID Core`), build 26300.10253
 1. Standalone startup needs a disposable Enterprise/Education/IoT Enterprise VM run of
    `scripts/standalone-vm-check.ps1` to write a validation record; this Windows 11 Home host
    cannot provide it, so enabling is refused here even though the phases are implemented.
+   The script now works on a clean VM: it writes a temporary record, enables Wisp, saves each
+   confirmed check across sign-out/reboot, and keeps only the final record after all nine
+   checks pass; a failed or aborted run turns standalone off and removes the temporary record.
 2. The reconstructed baseline cannot be byte-identical to the lost original source/exe; see
    [RECONSTRUCTION.md](RECONSTRUCTION.md).

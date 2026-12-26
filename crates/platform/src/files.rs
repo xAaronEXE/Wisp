@@ -1,7 +1,37 @@
 //! Finding files through the index Windows already keeps. Nothing is indexed here.
+//! Also sends one file or folder to the Recycle Bin when the desktop asks to delete it.
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
 use windows::core::*;
 use windows::Storage::Search::*;
 use windows::Storage::*;
+use windows::Win32::UI::Shell::*;
+
+/// Move one file or folder to the Recycle Bin. No shell prompt is shown; the desktop already
+/// asked the user. The path must be absolute.
+pub fn trash(path: &Path) -> std::result::Result<(), String> {
+    let abs = std::path::absolute(path).map_err(|e| e.to_string())?;
+    let mut wide: Vec<u16> = abs.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return Err("The path contains a null character.".into());
+    }
+    wide.push(0);
+    wide.push(0);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: windows::core::PCWSTR(wide.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_SILENT.0 | FOF_NOERRORUI.0 | FOF_NOCONFIRMMKDIR.0) as u16,
+        ..Default::default()
+    };
+    let r = unsafe { SHFileOperationW(&mut op) };
+    if r != 0 {
+        return Err(format!("Windows did not move the item to the Recycle Bin (code {r})."));
+    }
+    if op.fAnyOperationsAborted.as_bool() {
+        return Err("The delete was cancelled.".into());
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {

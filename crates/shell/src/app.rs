@@ -1068,7 +1068,7 @@ impl App {
                     let wall = st.wallpaper.clone();
                     let st_ptr: *const State = st;
                     // The desktop layer is a separate window; only its own layer is repainted.
-                    d.set_wallpaper(unsafe { &*st_ptr }, wall.as_deref());
+                    d.set_wallpaper(unsafe { &*st_ptr }, wall.clone());
                 }
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
@@ -1153,6 +1153,9 @@ impl App {
         }
     }
     fn build(&mut self) -> Result<()> {
+        // Close the old desktop window before building new geometry; a display change
+        // must never leave a stale full-screen window above the new one.
+        self.desktop = None;
         self.screens.clear();
         for m in self.monitors() {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
@@ -1169,17 +1172,24 @@ impl App {
         self.restyle();
         self.reserve();
         if self.run.standalone {
-            self.desktop = None;
-            if let Some(m) = self.screens.first().map(|s| s.m.clone()) {
-                match crate::desktop::Desktop::new(&self.gfx, &self.st, &m) {
-                    Ok(d) => self.desktop = Some(d),
-                    Err(e) => {
-                        let _ = std::fs::write(util::data_dir().join("standalone-error.txt"), format!("Desktop layer could not start: {e}\n"));
-                    }
-                }
-            }
+            self.rebuild_desktop();
         }
         Ok(())
+    }
+    /// Close and create the desktop layer from the current first screen. Safe to call after
+    /// a display change or a graphics device reset; a failure leaves no window behind.
+    fn rebuild_desktop(&mut self) {
+        self.desktop = None;
+        if !self.run.standalone {
+            return;
+        }
+        let Some(m) = self.screens.first().map(|s| s.m.clone()) else { return };
+        match crate::desktop::Desktop::new(&self.gfx, &self.st, &m) {
+            Ok(d) => self.desktop = Some(d),
+            Err(e) => {
+                let _ = std::fs::write(util::data_dir().join("standalone-error.txt"), format!("Desktop layer could not start: {e}\n"));
+            }
+        }
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
@@ -1190,6 +1200,10 @@ impl App {
         if same {
             if self.gfx.recover() {
                 self.restyle();
+                if self.run.standalone {
+                    // The graphics device changed; the old composition surface is stale.
+                    self.rebuild_desktop();
+                }
             }
             return;
         }

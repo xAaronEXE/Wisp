@@ -17,7 +17,7 @@ Schema 2 fields (`smooth_core::recovery::Record`):
 | `sid` | Windows user SID of the owner; required and compared case-insensitively. |
 | `session` | Windows session id (`ProcessIdToSessionId`). |
 | `pid` | Process id of the run. |
-| `mode` | `compatible` (standalone is not enabled). |
+| `mode` | `compatible` or `standalone`. `--try` writes no record. |
 | `started_at` | Unix seconds. |
 | `ready` | `true` only after a clean exit; a crash or kill leaves `false`. |
 | `attempts` | Consecutive unclean starts; resets to 0 after a clean exit. |
@@ -51,8 +51,8 @@ Console program; no bar, GPU, network or valid config needed.
 | Option | Behaviour |
 | --- | --- |
 | `--status` | Prints product/version, data folder, edition and standalone support, legacy profile presence, config presence, record summary and validation result, taskbar note presence. |
-| `--restore` | Restores taskbar, applies the rollback plan including Shell Launcher removal, clears WispDesktop startup values, reports whether Explorer answered. Repeating it gives the same result and exit code 0. |
-| `--reset-config` | Moves `config.toml` to `config.toml.damaged-<seconds>`, restores the newest `config.toml.backup-*` if present, otherwise leaves defaults to be created, removes `recovery.json`, turns standalone consent off. |
+| `--restore` | Restores taskbar, applies the rollback plan, clears WispDesktop startup values, reports whether Explorer answered. Shell Launcher removal for the current user runs even when `recovery.json` is missing or damaged. Repeating it gives the same result and exit code 0. |
+| `--reset-config` | Moves `config.toml` to `config.toml.damaged-<seconds>`, restores the newest `config.toml.backup-*` if present, otherwise leaves defaults to be created, removes `recovery.json`, turns standalone consent off and removes this user's Shell Launcher registration. |
 | `--diagnose` | One line per fact: product, version, edition, session, standalone support, folder/config presence and validity, taskbar note, crash log, record summary. No private content. |
 | `--capabilities` | Mode table and edition support. |
 | `--help` | Usage. Unknown options exit 2. |
@@ -66,6 +66,9 @@ deletes and prints a note, so tests never touch the host registry. Real users sh
 - Owner identity is now the Windows user SID plus display name and session id; records
   from 0.6.0 (schema 1, no SID) are rejected and simply count as "no record".
 - `--reset-config` removes the record even though that is not on the rollback plan; it is an
-  explicit user request and keeps a `.damaged` copy.
+  explicit user request and keeps a `.damaged` copy. It also removes this user's Shell Launcher
+  registration when run elevated.
+- Shell Launcher removal needs administrator rights. In Safe Mode or without elevation,
+  `--restore` reports what could not be done; it never changes another user's registration.
 - `--restore` does not kill a running Wisp process; use `wisp --quit` or Task Manager first
   if the bar is unresponsive.

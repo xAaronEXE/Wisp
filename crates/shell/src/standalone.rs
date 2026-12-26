@@ -122,10 +122,12 @@ pub fn enable(confirmed: bool) -> i32 {
         return 1;
     }
     if let Err(e) = shellreg::enable(&sid, &consent.shell_exe) {
+        // Clean up a partial registration (for example SetShell succeeded and SetEnabled failed).
+        let _ = shellreg::disable(&sid);
         let off = Consent { enabled: false, ..consent };
         let _ = core::save_json(&core::consent_path(&dir), &off);
         eprintln!("Shell Launcher registration failed: {e}");
-        eprintln!("Consent was reverted to off. Nothing else was changed.");
+        eprintln!("Consent was reverted to off and a partial registration was removed.");
         return 1;
     }
     println!("Standalone shell registered for this user via Shell Launcher.");
@@ -158,6 +160,7 @@ pub fn disable() -> i32 {
     let edition = util::edition_id();
     let dir = util::data_dir();
     let sid = shellreg::user_sid();
+    let mut state_known = true;
     if smooth_core::mode::edition_supports_standalone(&edition) {
         match shellreg::status() {
             shellreg::Status::Enabled => {
@@ -173,7 +176,11 @@ pub fn disable() -> i32 {
             }
             shellreg::Status::Disabled => println!("Shell Launcher is already disabled."),
             shellreg::Status::Unsupported => println!("Shell Launcher is not available on this edition; nothing to remove."),
-            shellreg::Status::Unknown(e) => println!("Could not check Shell Launcher state: {e}"),
+            shellreg::Status::Unknown(e) => {
+                eprintln!("Could not check Shell Launcher state: {e}");
+                eprintln!("Consent is turned off below, but check that Shell Launcher is removed with `wisp --standalone-status` or `wisp-recover --restore`.");
+                state_known = false;
+            }
         }
     }
     let consent = Consent { enabled: false, ..core::load_consent(&dir) };
@@ -181,8 +188,12 @@ pub fn disable() -> i32 {
     if std::env::var_os("WISP_TEST").is_none() && !shellreg::explorer_running() {
         shellreg::start_explorer();
     }
-    println!("Standalone consent is off. Explorer will be the shell at the next sign-in.");
-    0
+    if state_known {
+        println!("Standalone consent is off. Explorer will be the shell at the next sign-in.");
+        0
+    } else {
+        1
+    }
 }
 
 /// Checks inside `wisp.exe --standalone-session`, started by wisp-standalone.exe.

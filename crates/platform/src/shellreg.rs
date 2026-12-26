@@ -121,19 +121,19 @@ if ($r.ReturnValue -ne 0) {{ throw "SetEnabled failed: $($r.ReturnValue)" }}
 }
 
 /// PowerShell that removes the assignment for one SID and turns Shell Launcher off.
-/// Safe to run repeatedly and safe in Safe Mode.
+/// Safe to run repeatedly and safe in Safe Mode. Reports `disabled` only when Windows
+/// confirms that Shell Launcher is off; `unavailable` when the class does not exist.
 pub fn disable_script(sid: &str) -> String {
     format!(
-        r#"$ErrorActionPreference='Continue'
-try {{
-  $w=[wmiclass]'root\standardcimv2\embedded:WESL_UserSetting'
-  if ($null -ne $w) {{
-    try {{ $r=$w.SetShell('{}','',0) }} catch {{}}
-    try {{ $r=$w.RemoveCustomShell('{}') }} catch {{}}
-    try {{ $r=$w.SetEnabled($false) }} catch {{}}
-  }}
-  'disabled'
-}} catch {{ 'unavailable' }}"#,
+        r#"$ErrorActionPreference='Stop'
+try {{ $w=[wmiclass]'root\standardcimv2\embedded:WESL_UserSetting' }} catch {{ 'unavailable'; exit 0 }}
+if ($null -eq $w) {{ 'unavailable'; exit 0 }}
+try {{ $r=$w.SetShell('{}','',0) }} catch {{}}
+try {{ $r=$w.RemoveCustomShell('{}') }} catch {{}}
+try {{ $r=$w.SetEnabled($false) }} catch {{}}
+$on=$w.GetEnabled().Enabled
+if ($on) {{ throw 'Shell Launcher is still enabled' }}
+'disabled'"#,
         quote(sid),
         quote(sid)
     )
@@ -208,6 +208,7 @@ mod tests {
         let d = disable_script("S-1-5-21-1");
         assert!(d.contains("SetEnabled($false)"));
         assert!(d.contains("RemoveCustomShell('S-1-5-21-1')"));
+        assert!(d.contains("if ($on) { throw 'Shell Launcher is still enabled' }"));
         assert!(status_script().contains("GetEnabled"));
     }
 

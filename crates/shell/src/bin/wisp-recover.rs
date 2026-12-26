@@ -18,8 +18,8 @@ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const HELP: &str = "wisp-recover [option]
   --status        show profile, edition and recovery state
-  --restore       bring the Windows taskbar back and stop Wisp from starting with Windows
-  --reset-config  move a damaged config.toml aside and restore the last backup
+  --restore       bring the Windows taskbar back, stop Wisp starting with Windows and remove Shell Launcher registration
+  --reset-config  move a damaged config.toml aside, restore the last backup and turn standalone off
   --diagnose      print sanitized diagnostic information
   --capabilities  show the operating-mode capability table
   --help";
@@ -108,15 +108,16 @@ fn restore() -> i32 {
                 }
                 recovery::Action::KeepRecordForSafeMode => {}
                 recovery::Action::RestoreTaskbar => {}
-                recovery::Action::RemoveShellRegistration => {
-                    if std::env::var_os("WISP_TEST").is_some() {
-                        println!("(test mode: Shell Launcher registration left untouched)");
-                    } else {
-                        println!("Shell Launcher: {}", shellreg::disable_for_recovery());
-                    }
-                }
+                recovery::Action::RemoveShellRegistration => {}
             }
         }
+    }
+    // Shell Launcher removal does not depend on a readable recovery record. This uses the
+    // current user SID, so it only ever removes the caller's own registration.
+    if std::env::var_os("WISP_TEST").is_some() {
+        println!("(test mode: Shell Launcher registration left untouched)");
+    } else {
+        println!("Shell Launcher: {}", shellreg::disable_for_recovery());
     }
     // Always clear Wisp's own startup entry; never touch another product's value.
     if std::env::var_os("WISP_TEST").is_none() {
@@ -166,6 +167,11 @@ fn reset_config() -> i32 {
         consent.enabled = false;
         let _ = core_standalone::save_json(&core_standalone::consent_path(&dir), &consent);
         println!("Standalone consent is off.");
+    }
+    if std::env::var_os("WISP_TEST").is_some() {
+        println!("(test mode: Shell Launcher registration left untouched)");
+    } else {
+        println!("Shell Launcher: {}", shellreg::disable_for_recovery());
     }
     println!("Recovery record cleared. Optional features stay off until you switch them on.");
     0
