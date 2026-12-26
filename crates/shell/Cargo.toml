@@ -15,6 +15,10 @@ path = "src/main.rs"
 name = "wisp-recover"
 path = "src/bin/wisp-recover.rs"
 
+[[bin]]
+name = "wisp-standalone"
+path = "src/bin/wisp-standalone.rs"
+
 [dependencies]
 smooth-core.workspace = true
 smooth-motion.workspace = true

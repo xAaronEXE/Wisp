@@ -20,17 +20,48 @@ fn status_diagnose_and_capabilities_work_without_profile() {
     let s = run(&home, &["--status"]);
     assert!(s.status.success());
     let text = String::from_utf8_lossy(&s.stdout);
-    assert!(text.contains("Wisp 0.6.0"), "{text}");
+    assert!(text.contains("Wisp 0.7.0"), "{text}");
     assert!(text.contains("Data folder:"), "{text}");
     let d = run(&home, &["--diagnose"]);
     assert!(d.status.success());
     let text = String::from_utf8_lossy(&d.stdout);
-    assert!(text.contains("product=Wisp version=0.6.0"), "{text}");
+    assert!(text.contains("product=Wisp version=0.7.0"), "{text}");
     let c = run(&home, &["--capabilities"]);
     assert!(c.status.success());
     assert!(String::from_utf8_lossy(&c.stdout).contains("standalone"));
     let bad = run(&home, &["--nonsense"]);
     assert_eq!(bad.status.code(), Some(2));
+    let _ = std::fs::remove_dir_all(home);
+}
+
+fn wisp(home: &PathBuf, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_wisp")).args(args).env("WISP_HOME", home).env("WISP_TEST", "1").output().unwrap()
+}
+
+#[test]
+fn standalone_cli_is_gated_and_reversible_without_registration() {
+    let home = sandbox("standalone");
+    let st = wisp(&home, &["--standalone-status"]);
+    assert!(st.status.success());
+    let text = String::from_utf8_lossy(&st.stdout);
+    assert!(text.contains("VM validation:"), "{text}");
+    assert!(text.contains("Registration gates: blocked"), "{text}");
+    // Home cannot register, even with --yes and a validation file present.
+    std::fs::write(home.join("standalone-validation.json"), r#"{"passed":true,"edition":"Core","date":"2026-12-26","host":"vm","checks":[]}"#).unwrap();
+    let check = wisp(&home, &["--standalone"]);
+    assert_eq!(check.status.code(), Some(3));
+    let enable = wisp(&home, &["--standalone-enable", "--yes"]);
+    assert_eq!(enable.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&enable.stderr).contains("refused"));
+    let session = wisp(&home, &["--standalone-session"]);
+    assert_eq!(session.status.code(), Some(3));
+    assert!(!home.join("standalone.json").exists(), "a refused enable must not write consent");
+    let disable = wisp(&home, &["--standalone-disable"]);
+    assert!(disable.status.success());
+    let consent = std::fs::read_to_string(home.join("standalone.json")).unwrap();
+    assert!(consent.contains("\"enabled\": false"), "{consent}");
+    let help = String::from_utf8_lossy(&wisp(&home, &["--help"]).stdout).to_string();
+    assert!(help.contains("--standalone-enable"));
     let _ = std::fs::remove_dir_all(home);
 }
 

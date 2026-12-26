@@ -16,6 +16,7 @@ pub mod recovery;
 pub mod release;
 pub mod removal;
 pub mod search;
+pub mod standalone;
 pub mod stash;
 pub mod store;
 pub mod tasks;

@@ -40,6 +40,22 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         let name = args.first().map_or("bar", |s| s.as_str());
+        if name == "desktop" {
+            use smooth_core::standalone::DesktopItem;
+            let items = vec![
+                DesktopItem { name: "Projects".into(), path: r"C:\Users\Ada\Desktop\Projects".into(), folder: true },
+                DesktopItem { name: "Notes.txt".into(), path: r"C:\Users\Ada\Desktop\Notes.txt".into(), folder: false },
+                DesktopItem { name: "Browser.lnk".into(), path: r"C:\Users\Ada\Desktop\Browser.lnk".into(), folder: false },
+                DesktopItem { name: "Pictures".into(), path: r"C:\Users\Ada\Desktop\Pictures".into(), folder: true },
+                DesktopItem { name: "Report.pdf".into(), path: r"C:\Users\Ada\Desktop\Report.pdf".into(), folder: false },
+            ];
+            let out = args.get(1).cloned().unwrap_or("out.png".into());
+            let (w, h) = (1280.0, 720.0);
+            let (pw, ph) = ((w * scale) as u32, (h * scale) as u32);
+            let px = gfx.offscreen(pw, ph, scale, |p| crate::desktop::paint_desktop(p, &st, &items, st.wallpaper.as_deref()))?;
+            os::image::save_png(std::path::Path::new(&out), &Pixels { w: pw, h: ph, bgra: px })?;
+            return Ok(());
+        }
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
             let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && *a != "pl" && !a.contains('=')).collect();

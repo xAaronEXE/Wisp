@@ -7,8 +7,9 @@
 //!   wisp-recover --reset-config   (keeps the damaged config as a .damaged copy)
 //!   wisp-recover --diagnose
 //!   wisp-recover --capabilities
+use smooth_core::standalone as core_standalone;
 use smooth_core::{mode, recovery};
-use smooth_platform::{taskbar, util};
+use smooth_platform::{shellreg, taskbar, util};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
@@ -69,7 +70,7 @@ fn status() -> i32 {
     println!("Config file: {}", if dir.join("config.toml").exists() { "present" } else { "absent (defaults)" });
     match recovery::load(&dir) {
         Ok(r) => {
-            let check = recovery::validate(&r, smooth_core::APP, &util::user_name(), util::session_id());
+            let check = recovery::validate(&r, smooth_core::APP, &util::user_name(), &shellreg::user_sid(), util::session_id());
             println!(
                 "Recovery record: version {} mode {} ready {} attempts {} (validation: {})",
                 r.version,
@@ -87,6 +88,10 @@ fn status() -> i32 {
         }
         Err(_) => println!("Recovery record: none"),
     }
+    let dir = data();
+    let consent = core_standalone::load_consent(&dir);
+    let validation = core_standalone::load_validation(&dir);
+    println!("Standalone consent: {} · VM validation: {}", if consent.enabled { "enabled" } else { "off" }, if validation.passed { "passed" } else { "not passed" });
     println!("Taskbar note: {}", if taskbar::hidden() { "present (restore pending)" } else { "absent" });
     0
 }
@@ -103,6 +108,13 @@ fn restore() -> i32 {
                 }
                 recovery::Action::KeepRecordForSafeMode => {}
                 recovery::Action::RestoreTaskbar => {}
+                recovery::Action::RemoveShellRegistration => {
+                    if std::env::var_os("WISP_TEST").is_some() {
+                        println!("(test mode: Shell Launcher registration left untouched)");
+                    } else {
+                        println!("Shell Launcher: {}", shellreg::disable_for_recovery());
+                    }
+                }
             }
         }
     }
@@ -149,6 +161,12 @@ fn reset_config() -> i32 {
         println!("No backup config found; Wisp will start with its safe defaults.");
     }
     let _ = std::fs::remove_file(recovery::path(&dir));
+    let mut consent = core_standalone::load_consent(&dir);
+    if consent.enabled {
+        consent.enabled = false;
+        let _ = core_standalone::save_json(&core_standalone::consent_path(&dir), &consent);
+        println!("Standalone consent is off.");
+    }
     println!("Recovery record cleared. Optional features stay off until you switch them on.");
     0
 }
@@ -166,8 +184,20 @@ fn diagnose() -> i32 {
     );
     println!("data_dir_exists={} config_exists={} config_valid={}", dir.exists(), dir.join("config.toml").exists(), config_valid(&dir.join("config.toml")));
     println!("taskbar_note={} crash_log={}", taskbar::hidden(), dir.join("crash.txt").exists());
+    let consent = core_standalone::load_consent(&dir);
+    let validation = core_standalone::load_validation(&dir);
+    println!("standalone_consent={} standalone_validation={} user_sid_present={}", consent.enabled, validation.passed, !shellreg::user_sid().is_empty());
     if let Ok(r) = recovery::load(&dir) {
-        println!("record: product={} version={} schema={} ready={} attempts={} owner_matches={}", r.product, r.version, r.schema, r.ready, r.attempts, owner_ok(&r));
+        println!(
+            "record: product={} version={} schema={} ready={} attempts={} owner_matches={} sid_matches={}",
+            r.product,
+            r.version,
+            r.schema,
+            r.ready,
+            r.attempts,
+            owner_ok(&r),
+            r.sid.eq_ignore_ascii_case(&shellreg::user_sid())
+        );
     }
     println!("Diagnostics contain no window titles, notification text, clipboard data or screenshots.");
     0

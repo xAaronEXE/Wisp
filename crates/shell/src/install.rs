@@ -77,6 +77,13 @@ pub fn install() -> Done {
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
     }
+    // The standalone launcher lives beside the program and is installed with it.
+    if let Some(dir) = from.parent() {
+        let src = dir.join("wisp-standalone.exe");
+        if src.exists() {
+            let _ = std::fs::copy(&src, home().join("wisp-standalone.exe"));
+        }
+    }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
@@ -130,6 +137,10 @@ pub fn uninstall() -> Done {
     if exe() == to {
         crate::update::clean();
     }
+    let helper = home().join("wisp-standalone.exe");
+    if exe() != to {
+        let _ = std::fs::remove_file(&helper);
+    }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os(smooth_core::HOME_VAR).is_none() && util::data_dir().exists();
@@ -140,7 +151,7 @@ pub fn uninstall() -> Done {
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" & rmdir \"{}\"", to.display(), helper.display(), home().display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         let _ = std::fs::remove_file(&to);

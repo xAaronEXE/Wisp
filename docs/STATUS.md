@@ -1,6 +1,6 @@
 # Wisp status
 
-Version: **0.6.0** · Date: 2026-12-26 · Target: Windows 11 x64 · Host tested: Windows 11
+Version: **0.7.0** · Date: 2026-12-26 · Target: Windows 11 x64 · Host tested: Windows 11
 Home (`EditionID Core`), build 26300.10253
 
 ## Done and checked
@@ -34,22 +34,28 @@ Home (`EditionID Core`), build 26300.10253
 
 ## Not implemented / not validated
 
-- **Standalone shell (phases 2–4)**: no file manager, no taskbar replacement, no Shell
-  Launcher profile, no sign-in integration. `--standalone` never enables anything, even on a
-  supported edition. See [STANDALONE.md](STANDALONE.md).
-- **No VM validation** on Enterprise/Education; the edition gate is covered by unit tests
-  only. Home cannot run Shell Launcher, so standalone is impossible on the test host.
+- **Standalone phases 2–4 are implemented and gated**: standalone desktop layer window,
+  `wisp-standalone.exe` launcher, Shell Launcher registration/removal through
+  `WESL_UserSetting`, `--standalone-enable --yes` / `--standalone-disable` /
+  `--standalone-status`, SID-checked recovery record (schema 2), recovery removal of Shell
+  Launcher, and the VM validation harness `scripts/standalone-vm-check.ps1`. See
+  [STANDALONE.md](STANDALONE.md).
+- **Not enabled on this PC**: Home cannot run Shell Launcher, no VM validation record
+  exists, and nothing was registered or started in standalone mode. Desktop-layer gaps
+  (rename/delete/context menu, drag-and-drop, icon positions, real wallpaper file) are in
+  [STANDALONE.md](STANDALONE.md).
 - **No visible desktop run** of Wisp or WispDesktop on the host: no bar launch, no taskbar
   takeover, no install, no registry/startup/explorer changes were performed by this session.
   Validation used unit/integration tests, CLI options that exit without touching the desktop,
   and `--render` previews.
-- Recovery record owner identity uses the display user name + Windows session id, not a SID.
-  This is documented as a limit in [RECOVERY.md](RECOVERY.md).
+- Recovery record schema 2 uses the Windows user SID and display name plus session id; a
+  record without a matching SID is rejected.
 - No code signing.
 
 ## Blockers
 
-1. Standalone desktop replacement requires a supported edition (Enterprise/Education) and a
-   VM test cycle that this host (Windows 11 Home) cannot provide.
+1. Standalone startup needs a disposable Enterprise/Education/IoT Enterprise VM run of
+   `scripts/standalone-vm-check.ps1` to write a validation record; this Windows 11 Home host
+   cannot provide it, so enabling is refused here even though the phases are implemented.
 2. The reconstructed baseline cannot be byte-identical to the lost original source/exe; see
    [RECONSTRUCTION.md](RECONSTRUCTION.md).

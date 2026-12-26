@@ -18,12 +18,12 @@ cargo build --release --locked
 | --- | --- |
 | fmt | clean |
 | clippy `-D warnings` (all targets) | clean |
-| tests | **184 passed, 0 failed, 1 ignored** |
-| release build | `wisp.exe` (3,611,648 bytes), `wisp-recover.exe` (442,880 bytes) |
+| tests | **195 passed, 0 failed, 1 ignored** |
+| release build | `wisp.exe` (3,691,008 bytes), `wisp-recover.exe` (562,688 bytes), `wisp-standalone.exe` (365,568 bytes) |
 
-Test totals: core unit 107 (was 97 + 10 new for `mode`, `profile`, `recovery`), two core/
-platform integration suites 6 + 6, layout suite 28 (+1 ignored, needs game history), store 4,
-shell 31, recovery CLI integration 2. Doc-tests 0.
+Test totals (0.7.0): core unit 114, platform 6, core integration 6, layout suite 31 (+1
+ignored, needs game history), store 4, shell 31, recovery/standalone CLI integration 3.
+Doc-tests 0.
 
 New tests cover:
 
@@ -36,7 +36,14 @@ New tests cover:
   schema rejection.
 - `recovery_cli`: status/diagnose/capabilities without profile, unknown option exit 2,
   repeatable `--restore`, `--reset-config` keeps `.damaged` copy and restores newest backup,
-  clears record, succeeds with no backup.
+  clears record, succeeds with no backup; a second test drives `wisp.exe` (`--standalone-status`
+  shows blocked gates, `--standalone`, `--standalone-enable --yes` and
+  `--standalone-session` exit 3 on Home, a refused enable writes no consent,
+  `--standalone-disable` turns consent off, `--help` lists new options).
+- `standalone` core: registration/session gates, consent and validation round trip,
+  desktop scan/sort/dedupe, grid and hit test, session event mapping.
+- `shellreg` platform: SID format, `WESL_UserSetting` scripts with quote escaping, status
+  parsing, Safe Mode false on the test host.
 
 ## CLI checks run against the release binary with isolated `WISP_HOME`
 
@@ -48,6 +55,9 @@ New tests cover:
   `screen_time = false`.
 - `wisp-recover --status`, `--diagnose`, `--restore` (with `WISP_TEST=1`) on the isolated
   profile; no real registry values touched.
+- `wisp.exe --version` → `Wisp 0.7.0`; `--standalone-status`, `--standalone` (exit 3),
+  `--render desktop` on isolated profiles (`docs/screenshots/standalone-desktop.png`).
+- `wisp-standalone.exe` was built and packaged but never launched.
 
 ## Not tested on this machine
 
@@ -55,5 +65,6 @@ New tests cover:
   desktop, taskbar, Explorer, startup and registry were deliberately left untouched.
 - `--render` produced `bar`, `home`, `notes`, `start`, `about` previews under
   `docs/screenshots/` with an isolated `WISP_HOME`.
-- Standalone mode on Enterprise/Education in a VM was not possible here; only unit tests of
-  the gate exist.
+- Standalone mode on Enterprise/Education in a VM was not possible here; the VM validation
+  script was not run and no validation record exists. Shell Launcher registration/removal,
+  the desktop layer window, tray-host takeover and sign-in as Wisp were not executed.

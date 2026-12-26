@@ -136,6 +136,8 @@ pub struct Services {
 pub struct Run {
     /// Beside the Windows taskbar: no keys taken, nothing hidden.
     pub trial: bool,
+    /// Wisp is the desktop shell for this user: no Explorer taskbar to hide, bar never hides.
+    pub standalone: bool,
     /// Never take the keyboard; for automatic checks.
     pub hands_off: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
@@ -152,6 +154,8 @@ pub struct App {
     host: isize,
     pub to: Services,
     pub screens: Vec<Overlay>,
+    /// Standalone shell only: the desktop layer behind normal windows.
+    pub desktop: Option<crate::desktop::Desktop>,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -237,7 +241,12 @@ impl App {
 
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let mut cfg = Config::load(&file("config.toml"));
+        if run.standalone {
+            // The shell bar is always there and never reserves a strip from itself.
+            cfg.bar.hide = Hide::Never;
+            cfg.bar.reserve_space = false;
+        }
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -273,6 +282,7 @@ impl App {
             host,
             to,
             screens: vec![],
+            desktop: None,
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -574,7 +584,8 @@ impl App {
                 self.look_around();
                 self.after(Tick::Look, 2000);
             }
-            Tick::Cover => taskbar::cover(),
+            Tick::Cover if !self.run.standalone => taskbar::cover(),
+            Tick::Cover => {}
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -729,7 +740,7 @@ impl App {
             Ev::Power => self.power(),
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
-                if !self.run.trial {
+                if !self.run.trial && !self.run.standalone {
                     taskbar::cover_again();
                 }
                 for s in &mut self.screens {
@@ -904,7 +915,7 @@ impl App {
             Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
-                if !self.run.trial {
+                if !self.run.trial && !self.run.standalone {
                     taskbar::cover();
                     self.after(Tick::Cover, 300);
                 }
@@ -1053,6 +1064,12 @@ impl App {
             }
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
+                if let Some(d) = self.desktop.as_mut() {
+                    let wall = st.wallpaper.clone();
+                    let st_ptr: *const State = st;
+                    // The desktop layer is a separate window; only its own layer is repainted.
+                    d.set_wallpaper(unsafe { &*st_ptr }, wall.as_deref());
+                }
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
                 let glass = !self.walls.is_empty();
@@ -1151,6 +1168,17 @@ impl App {
         }
         self.restyle();
         self.reserve();
+        if self.run.standalone {
+            self.desktop = None;
+            if let Some(m) = self.screens.first().map(|s| s.m.clone()) {
+                match crate::desktop::Desktop::new(&self.gfx, &self.st, &m) {
+                    Ok(d) => self.desktop = Some(d),
+                    Err(e) => {
+                        let _ = std::fs::write(util::data_dir().join("standalone-error.txt"), format!("Desktop layer could not start: {e}\n"));
+                    }
+                }
+            }
+        }
         Ok(())
     }
     /// Screens came, went or changed size.
@@ -1206,7 +1234,10 @@ impl App {
         } else {
             keys::stop();
         }
-        if on && g.replace_taskbar {
+        if on && self.run.standalone {
+            // Explorer is not running; Wisp itself is the tray host (Shell_TrayWnd) the apps see.
+            tray::start(self.link.post(Msg::Tray));
+        } else if on && g.replace_taskbar {
             taskbar::hide();
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
@@ -1223,7 +1254,7 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial && !self.run.standalone;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }

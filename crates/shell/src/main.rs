@@ -2,6 +2,7 @@
 mod acts;
 mod app;
 mod clips;
+mod desktop;
 mod drop;
 mod guard;
 mod icons;
@@ -13,6 +14,7 @@ mod overlay;
 mod pick;
 mod render;
 mod search;
+mod standalone;
 mod state;
 mod surface;
 mod take;
@@ -35,7 +37,10 @@ const HELP: &str = "wisp [option]
   --install          copy to your programs, with a shortcut
   --uninstall        remove that copy
   --import-from DIR  copy non-sensitive preferences from an older Wisp profile
-  --standalone       check whether standalone shell mode is supported here
+  --standalone       check whether standalone shell mode is ready here
+  --standalone-status        show standalone consent, validation and gates
+  --standalone-enable --yes  register Shell Launcher for this user (supported edition, admin, validated)
+  --standalone-disable       remove the Shell Launcher registration and turn it off
   --capabilities     show the operating-mode capability table
   --version";
 
@@ -46,7 +51,21 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version" | "--import-from" | "--standalone" | "--capabilities") {
+    if matches!(
+        first,
+        "--render"
+            | "--help"
+            | "-h"
+            | "/?"
+            | "--version"
+            | "--import-from"
+            | "--standalone"
+            | "--standalone-status"
+            | "--standalone-enable"
+            | "--standalone-disable"
+            | "--standalone-session"
+            | "--capabilities"
+    ) {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -59,7 +78,17 @@ fn main() {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_polish(util::system_look().polish);
     match first {
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" => run(first == "--try", false),
+        "--standalone-session" => {
+            if let Err(why) = standalone::session_allowed() {
+                eprintln!("Standalone session refused:\n{why}");
+                std::process::exit(3);
+            }
+            run(false, true);
+        }
+        "--standalone-status" => std::process::exit(standalone::status()),
+        "--standalone-enable" => std::process::exit(standalone::enable(arg(1) == "--yes")),
+        "--standalone-disable" => std::process::exit(standalone::disable()),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -109,19 +138,7 @@ fn main() {
             );
             println!("Windows keeps the lock screen, Ctrl+Alt+Delete, UAC, credential prompts, servicing, drivers, DWM and policy.");
         }
-        "--standalone" => {
-            let edition = util::edition_id();
-            match smooth_core::mode::standalone_block_reason(&edition) {
-                Some(why) => {
-                    eprintln!("Standalone mode refused: {why} (edition: {}).", if edition.is_empty() { "unknown" } else { &edition });
-                    std::process::exit(3);
-                }
-                None => {
-                    eprintln!("Standalone mode is not enabled in this build. It needs a supported sign-in test, recovery validation and explicit opt-in. Nothing was changed.");
-                    std::process::exit(3);
-                }
-            }
-        }
+        "--standalone" => std::process::exit(standalone::check()),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {
@@ -132,14 +149,15 @@ fn main() {
 }
 
 /// Written before anything is hidden. Preview deliberately writes no recovery record.
-fn begin_record(trial: bool) {
+fn begin_record(trial: bool, mode: &str) {
     if trial {
         return;
     }
     let dir = util::data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let prev = smooth_core::recovery::load(&dir).ok();
-    let r = smooth_core::recovery::begin(prev.as_ref(), env!("CARGO_PKG_VERSION"), &util::user_name(), util::session_id(), std::process::id(), "compatible", util::now());
+    let r =
+        smooth_core::recovery::begin(prev.as_ref(), env!("CARGO_PKG_VERSION"), &util::user_name(), &smooth_platform::shellreg::user_sid(), util::session_id(), std::process::id(), mode, util::now());
     let _ = smooth_core::recovery::save(&dir, &r);
 }
 
@@ -156,7 +174,7 @@ fn end_record(trial: bool) {
     }
 }
 
-fn run(trial: bool) {
+fn run(trial: bool, standalone: bool) {
     let since = Instant::now();
     while !guard::alone() {
         // The other copy may be about to end. Then this one takes its place.
@@ -168,11 +186,14 @@ fn run(trial: bool) {
     }
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("WISP_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, hands_off: var("WISP_TEST").is_some(), screens };
-    begin_record(trial);
-    if !trial {
+    let how = app::Run { trial, standalone, hands_off: var("WISP_TEST").is_some(), screens };
+    begin_record(trial, if standalone { "standalone" } else { "compatible" });
+    if !trial && !standalone {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
+        guard::start();
+    }
+    if standalone {
         guard::start();
     }
     let before = std::panic::take_hook();
@@ -184,12 +205,16 @@ fn run(trial: bool) {
     match std::panic::catch_unwind(|| app::start(how)) {
         Ok(Ok(())) => end_record(trial),
         Ok(Err(e)) => {
-            taskbar::give_back(PATIENCE);
+            if !standalone {
+                taskbar::give_back(PATIENCE);
+            }
             install::failed(&e);
             std::process::exit(1);
         }
         Err(_) => {
-            taskbar::give_back(PATIENCE);
+            if !standalone {
+                taskbar::give_back(PATIENCE);
+            }
             std::process::exit(guard::PANIC as i32);
         }
     }

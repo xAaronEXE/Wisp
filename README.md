@@ -12,9 +12,13 @@ not connected with Microsoft. It is derived from [Smooth](https://github.com/fur
 
 ![Wisp bar](docs/screenshots/bar.png)
 
-## Current state (version 0.6.0)
+## Current state (version 0.7.0)
 
-Wisp **does not yet replace the Windows desktop**. What is real in this build:
+Wisp now has the guarded pieces of a standalone shell: desktop layer, Shell Launcher
+launcher/registration, recovery and a VM validation harness. **It is not enabled on Windows
+11 Home** (no Shell Launcher there) and stays blocked until a disposable Enterprise/Education
+VM validation record exists. On Home it runs only as a compatible bar or preview. What is
+real in this build:
 
 - The full compatible desktop-shell UI from the shared bar code base: bar, panels, start and
   search, home panel, notifications, settings, privacy switches, update plumbing disabled.
@@ -30,16 +34,23 @@ Wisp **does not yet replace the Windows desktop**. What is real in this build:
   [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 - **Mode and capability model** (`smooth_core::mode`): preview, compatible and standalone
   modes, each startup stage with explicit permissions and rejected incompatible transitions.
-  The edition gate refuses standalone on Windows 11 Home / `Core`; on Enterprise/Education it
-  reports "not enabled in this build". See [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md).
+  The edition gate refuses standalone on Windows 11 Home / `Core`. See
+  [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md).
+- **Standalone phases 2–4** (`smooth_core::standalone`, `platform::shellreg`,
+  `wisp-standalone.exe`, desktop layer window): consent + VM validation gates, Shell
+  Launcher registration through `WESL_UserSetting`, recovery removal, SID-checked record.
+  `--standalone-enable --yes` needs supported edition, admin, Safe Mode off and a matching
+  validation record; today it is refused without a VM validation. See
+  [docs/STANDALONE.md](docs/STANDALONE.md).
 - **Recovery record and tool**: a versioned local record (`recovery.json`) with owner and
   session validation and a rollback plan, plus the keyboard-usable `wisp-recover.exe`
   (`--status`, `--restore`, `--reset-config`, `--diagnose`, `--capabilities`). See
   [docs/RECOVERY.md](docs/RECOVERY.md).
 - No telemetry, accounts, ads or update feed. Private features are off by default.
 
-Not implemented yet: the standalone shell itself (file manager, taskbar replacement, shell
-registration and sign-in integration). See [docs/STANDALONE.md](docs/STANDALONE.md).
+Not done yet: full desktop file operations (rename/delete/context menu/drag-and-drop),
+icon positions and per-monitor desktops, and real sign-in validation in a supported VM.
+See [docs/STANDALONE.md](docs/STANDALONE.md) for the exact gaps.
 
 | Command | Meaning |
 | --- | --- |
@@ -47,7 +58,10 @@ registration and sign-in integration). See [docs/STANDALONE.md](docs/STANDALONE.
 | `wisp.exe` | Compatible mode. |
 | `wisp.exe --import-from DIR` | Explicit import of non-sensitive preferences. |
 | `wisp.exe --capabilities` | Capability table for this PC's edition. |
-| `wisp.exe --standalone` | Refuses with an explanation on Home; not enabled elsewhere. |
+| `wisp.exe --standalone` | Checks readiness; refuses with a reason and exit 3 when blocked. |
+| `wisp.exe --standalone-status` | Prints consent, validation, Safe Mode, elevation, registration and gates. |
+| `wisp.exe --standalone-enable --yes` | Registers Shell Launcher for this user when every gate passes. |
+| `wisp.exe --standalone-disable` | Removes Shell Launcher registration and clears consent. |
 | `wisp.exe --restore` / `--quit` | Restore the taskbar / end the running copy. |
 | `wisp.exe --install` / `--uninstall` | Per-user install/remove under the WispDesktop names. |
 | `wisp-recover.exe --status` / `--restore` / `--reset-config` / `--diagnose` | Recovery without the bar. |
@@ -63,8 +77,9 @@ cargo test --workspace --locked --no-fail-fast
 cargo build --release --locked
 ```
 
-Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`. Tests: **184 passed,
-0 failed, 1 ignored**. Details in [docs/TESTING.md](docs/TESTING.md).
+Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
+`target/release/wisp-standalone.exe`. Tests: **195 passed, 0 failed, 1 ignored**. Details
+in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation
 
