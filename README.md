@@ -12,7 +12,7 @@ not connected with Microsoft. It is derived from [Smooth](https://github.com/fur
 
 ![Wisp bar](docs/screenshots/bar.png)
 
-## Current state (version 0.7.0)
+## Current state (version 0.8.0)
 
 Wisp now has the guarded pieces of a standalone shell: desktop layer, Shell Launcher
 launcher/registration, recovery and a VM validation harness. **It is not enabled on Windows
@@ -40,16 +40,16 @@ real in this build:
   `wisp-standalone.exe`, desktop layer window): consent + VM validation gates, Shell
   Launcher registration through `WESL_UserSetting`, recovery removal, SID-checked record.
   `--standalone-enable --yes` needs supported edition, admin, Safe Mode off and a matching
-  validation record; today it is refused without a VM validation. See
-  [docs/STANDALONE.md](docs/STANDALONE.md).
+  validation record; today it is refused without a VM validation. Standalone desktop item
+  actions: Open, Rename and Delete (Recycle Bin). See [docs/STANDALONE.md](docs/STANDALONE.md).
 - **Recovery record and tool**: a versioned local record (`recovery.json`) with owner and
   session validation and a rollback plan, plus the keyboard-usable `wisp-recover.exe`
   (`--status`, `--restore`, `--reset-config`, `--diagnose`, `--capabilities`). See
   [docs/RECOVERY.md](docs/RECOVERY.md).
 - No telemetry, accounts, ads or update feed. Private features are off by default.
 
-Not done yet: full desktop file operations (rename/delete/context menu/drag-and-drop),
-icon positions and per-monitor desktops, and real sign-in validation in a supported VM.
+Not done yet: drag-and-drop, copy/cut/paste, new file or folder, icon positions and
+per-monitor desktops, and real sign-in validation in a supported VM.
 See [docs/STANDALONE.md](docs/STANDALONE.md) for the exact gaps.
 
 | Command | Meaning |
@@ -78,7 +78,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **195 passed, 0 failed, 1 ignored**. Details
+`target/release/wisp-standalone.exe`. Tests: **202 passed, 0 failed, 1 ignored**. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

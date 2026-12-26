@@ -2,7 +2,7 @@
 
 ## Honest summary
 
-Version 0.7.0 implements the standalone shell phases that were missing: a guarded standalone
+Version 0.8.0 implements the standalone shell phases that were missing: a guarded standalone
 desktop layer, a Shell Launcher wrapper and registration path, recovery removal of the
 registration, SID-based recovery validation, and a VM validation harness. **The feature is
 still disabled on this PC** because Windows 11 Home cannot use Shell Launcher, and because

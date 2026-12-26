@@ -19,9 +19,9 @@ cargo build --release --locked
 | fmt | clean |
 | clippy `-D warnings` (all targets) | clean |
 | tests | **202 passed, 0 failed, 1 ignored** |
-| release build | `wisp.exe` (3,691,008 bytes), `wisp-recover.exe` (562,688 bytes), `wisp-standalone.exe` (365,568 bytes) |
+| release build | `wisp.exe` (3,713,024 bytes), `wisp-recover.exe` (562,176 bytes), `wisp-standalone.exe` (369,664 bytes) |
 
-Test totals (0.7.0): core unit 117, platform 6, core integration 6, layout suite 31 (+1
+Test totals (0.8.0): core unit 117, platform 6, core integration 6, layout suite 31 (+1
 ignored, needs game history), store 4, shell 35, recovery/standalone CLI integration 3.
 Doc-tests 0.
 
@@ -51,7 +51,7 @@ New tests cover:
 
 ## CLI checks run against the release binary with isolated `WISP_HOME`
 
-- `--version` → `Wisp 0.6.0`; `--help` lists the new options.
+- `--version` → `Wisp 0.8.0`; `--help` lists the new options.
 - `--capabilities` → edition `Core`, `standalone supported: false`, Shell Launcher reason.
 - `--standalone` → refusal message on stderr, exit code 3, no changes.
 - `--import-from` a temp legacy profile with `theme = "light"` and `clipboard = true` →
@@ -59,7 +59,7 @@ New tests cover:
   `screen_time = false`.
 - `wisp-recover --status`, `--diagnose`, `--restore` (with `WISP_TEST=1`) on the isolated
   profile; no real registry values touched.
-- `wisp.exe --version` → `Wisp 0.7.0`; `--standalone-status`, `--standalone` (exit 3),
+- `wisp.exe --version` → `Wisp 0.8.0`; `--standalone-status`, `--standalone` (exit 3),
   `--render desktop` on isolated profiles (`docs/screenshots/standalone-desktop.png`).
 - `wisp-standalone.exe` was built and packaged but never launched.
 - Desktop file operations: core tests cover name rules, rename and delete checks on temp

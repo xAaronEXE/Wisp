@@ -1,6 +1,6 @@
 # Wisp status
 
-Version: **0.7.0** · Date: 2026-12-26 · Target: Windows 11 x64 · Host tested: Windows 11
+Version: **0.8.0** · Date: 2026-12-26 · Target: Windows 11 x64 · Host tested: Windows 11
 Home (`EditionID Core`), build 26300.10253
 
 ## Done and checked
@@ -29,8 +29,12 @@ Home (`EditionID Core`), build 26300.10253
 - Update feed disabled (`FEED_READY = false`), About shows the local-build note; update
   checks make no network call.
 - GitHub workflows inactive (`*.yml.disabled`).
-- Tests: **184 passed, 0 failed, 1 ignored**; clippy `-D warnings` clean; fmt clean; release
-  build produces `wisp.exe` and `wisp-recover.exe`.
+- Standalone desktop item actions: right-click menu with Open, Rename and Delete. Rename
+  and Delete are limited to direct children of the user and Public Desktop folders; Delete
+  uses the Recycle Bin. One DPI and client-size layout drives paint and clicks; the desktop
+  is rebuilt on display or scale changes.
+- Tests: **202 passed, 0 failed, 1 ignored**; clippy `-D warnings` clean; fmt clean; release
+  build produces `wisp.exe`, `wisp-recover.exe` and `wisp-standalone.exe`.
 
 ## Not implemented / not validated
 
@@ -42,8 +46,8 @@ Home (`EditionID Core`), build 26300.10253
   [STANDALONE.md](STANDALONE.md).
 - **Not enabled on this PC**: Home cannot run Shell Launcher, no VM validation record
   exists, and nothing was registered or started in standalone mode. Desktop-layer gaps
-  (rename/delete/context menu, drag-and-drop, icon positions, real wallpaper file) are in
-  [STANDALONE.md](STANDALONE.md).
+  (drag-and-drop, copy/cut/paste, new file or folder, icon positions, real wallpaper file)
+  are in [STANDALONE.md](STANDALONE.md).
 - **No visible desktop run** of Wisp or WispDesktop on the host: no bar launch, no taskbar
   takeover, no install, no registry/startup/explorer changes were performed by this session.
   Validation used unit/integration tests, CLI options that exit without touching the desktop,

@@ -46,6 +46,6 @@ Manager without Explorer integration, GPU composition or network.
 
 ## Resource expectations
 
-The bar runs in one process with a guard process; rendering is Direct2D and light. The reconstructed baseline exe was ~3.6 MB; the 0.7.0 release `wisp.exe` is ~3.69 MB,
+The bar runs in one process with a guard process; rendering is Direct2D and light. The reconstructed baseline exe was ~3.6 MB; the 0.8.0 release `wisp.exe` is ~3.71 MB,
 `wisp-recover.exe` ~0.56 MB and `wisp-standalone.exe` ~0.37 MB. Memory use was not measured in this session because the app was
 not launched visibly; no resource numbers are claimed.

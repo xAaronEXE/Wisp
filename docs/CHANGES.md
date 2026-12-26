@@ -19,7 +19,7 @@
 - `Config` `Feeds` uses derived `Default`; clippy clean with `-D warnings`.
 - Documentation and rendered previews under `docs/`.
 
-## Unreleased — validation flow fix
+## 0.8.0 — validation flow fix and desktop file operations
 
 - `scripts/standalone-vm-check.ps1` now works on a clean VM. Because `--standalone-enable`
   needs a validation record, the harness writes a temporary record (`temporary: true`, no
@@ -31,7 +31,6 @@
 - Core `standalone::load_json` accepts a UTF-8 byte order mark, so records written by older
   Windows PowerShell scripts still load. Unit test added.
 
-## Unreleased — standalone desktop file operations
 
 - Core `standalone`: validated item rename (`clean_name`, `rename_item`) and delete check
   (`check_delete`) limited to direct children of the given Desktop folders; engine-side
@@ -56,8 +55,6 @@
   before rebuilding it on monitor changes and recreates it after a graphics device reset;
   the desktop window ignores DPI/display resize messages and waits for the app rebuild;
   added four unit tests for scale layout, cell clicks, menu/dialog clicks and view teardown.
-- Note: these changes were made after the 0.7.0 package and GitHub push. The package and the
-  private repo do not include them yet.
 
 ## 0.7.0 — standalone shell phases
 

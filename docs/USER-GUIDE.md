@@ -71,7 +71,7 @@ More detail in [RECOVERY.md](RECOVERY.md).
 | `wisp.exe --restore` | Bring the Windows taskbar back at once. |
 | `wisp.exe --install` | Copy to `Programs\WispDesktop`, shortcut `Wisp Desktop.lnk`, per-user Installed apps entry. |
 | `wisp.exe --uninstall` | Remove WispDesktop entries and program copy; asks before deleting settings. |
-| `wisp.exe --version` | Prints `Wisp 0.6.0`. |
+| `wisp.exe --version` | Prints `Wisp 0.8.0`. |
 | `wisp.exe --help` | Lists options. |
 
 ## Privacy defaults
