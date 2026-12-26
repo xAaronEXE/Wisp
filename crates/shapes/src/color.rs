@@ -146,6 +146,23 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// A shaded live backdrop with a fine upper highlight and darker foot.
+    pub fn glass(top: Color, bottom: Color, accent: Color, strength: f32) -> Self {
+        let mut p = Self::new(true, accent, strength);
+        let opacity = strength.clamp(0.3, 0.95);
+        p.solid = top.mix(bottom, 0.6);
+        p.tint = (top.alpha(opacity), bottom.alpha((opacity + 0.12).min(0.98)));
+        p.rim = Color::WHITE.mix(accent, 0.32).alpha(0.28);
+        p.text = rgb(0xeeeef6);
+        p.dim = p.text.alpha(0.74);
+        p.faint = p.text.alpha(0.53);
+        p.card = Color::WHITE.alpha(0.055);
+        p.well = Color::BLACK.alpha(0.22);
+        p.raised = accent.alpha(0.19);
+        p.glow = accent.alpha(0.12);
+        p
+    }
+
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -208,6 +225,14 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glass_tint_preserves_transparency_and_depth() {
+        for strength in [0.3, 0.7, 0.95] {
+            let p = Palette::glass(rgb(0x272840), rgb(0x101222), rgb(0xb8b1ff), strength);
+            assert_eq!(p.tint.0.a, strength);
+            assert!(p.tint.1.a > strength && p.tint.1.a < 1.0);
+        }
+    }
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

@@ -38,6 +38,8 @@ type Key = (u32, u16, Align, bool, bool);
 
 /// Fonts; the same for every device.
 pub struct Shared {
+    /// Keep the app mark with the device so its GPU bitmap drops before graphics shutdown.
+    pub app_mark: std::cell::OnceCell<Option<Rc<Bitmap>>>,
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
     family: RefCell<(HSTRING, HSTRING)>,
@@ -60,6 +62,7 @@ impl Shared {
             Ok(Self {
                 dwrite,
                 tabular,
+                app_mark: Default::default(),
                 widths: Default::default(),
                 formats: Default::default(),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),

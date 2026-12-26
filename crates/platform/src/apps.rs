@@ -403,6 +403,7 @@ pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(exe))?;
+        l.SetIconLocation(&HSTRING::from(exe), 0)?;
         l.SetArguments(&HSTRING::from(args))?;
         l.SetDescription(&HSTRING::from(about))?;
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)

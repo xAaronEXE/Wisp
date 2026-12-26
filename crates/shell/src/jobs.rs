@@ -386,6 +386,10 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
     thread("limits", move || {
         let f = claude_file();
         let mut all: Vec<Plan> = std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)).into_iter().collect();
+        for plan in &mut all {
+            plan.windows.retain(|w| w.resets_at > os::util::now());
+        }
+        all.retain(|p| !p.windows.is_empty());
         if cfg.codex {
             all.extend(codex());
         }

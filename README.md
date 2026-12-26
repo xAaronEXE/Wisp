@@ -12,6 +12,21 @@ not connected with Microsoft. It is derived from [Smooth](https://github.com/fur
 
 ![Wisp bar](docs/screenshots/bar.png)
 
+## Appearance
+
+Open **Settings → Look** and choose Midnight (blue-gray), Graphite (neutral) or
+Tide (teal). Choose Live for a blurred desktop backdrop. Tint controls how much
+of that backdrop shows through. Dark, Light and Like Windows still support custom accents.
+The Start button, Windows shortcut and app panels share the flowing W symbol.
+
+## Claude Code usage
+
+Connect the Claude Code status line under **Settings → AI limits**. In Names mode,
+**Claude —** means the link is configured but Claude Code has not supplied a current
+limit. Wisp stores only the usage percentages and reset times from the session and
+weekly windows. It does not read Claude credentials. If you move Wisp, use Connect
+again to point the status line to the current executable.
+
 ## Startup, games and bar height
 
 Run `wisp.exe` directly from a permanent folder. Enable **Start with Windows** in
@@ -95,7 +110,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **210 passed**, including the optional game-history test. Details
+`target/release/wisp-standalone.exe`. Tests: **214 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

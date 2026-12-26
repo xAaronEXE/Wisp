@@ -59,6 +59,7 @@ pub enum Ev {
 pub enum Call {
     Show = 1,
     Quit = 2,
+    Usage = 3,
 }
 
 thread_local! {
@@ -208,7 +209,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize {
+                Call::Quit
+            } else if w.0 == Call::Usage as usize {
+                Call::Usage
+            } else {
+                Call::Show
+            })),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
@@ -222,8 +229,9 @@ pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
         IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
+        let icon = LoadIconW(Some(hi.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
         for name in [CLASS, HOST] {
-            let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
+            let wc = WNDCLASSW { hIcon: icon, style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&wc) == 0 {
                 return Err(Error::from_thread());
             }
@@ -353,7 +361,9 @@ pub fn there() -> bool {
 pub fn call(c: Call) -> Option<u32> {
     unsafe {
         let h = FindWindowW(HOST, &home()).ok()?;
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        if c == Call::Show {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
         PostMessageW(Some(h), call_message(), WPARAM(c as usize), LPARAM(0)).ok().map(|_| pid)

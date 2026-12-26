@@ -387,19 +387,20 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+pub fn wisp_mark(p: &Painter, c: &Palette, r: Rect) {
+    let mark = p.shared().app_mark.get_or_init(|| smooth_platform::image::decode(include_bytes!("../res/mark.png"), 192).ok().map(|im| Bitmap::new(im.w, im.h, im.bgra)));
+    match mark {
+        Some(bitmap) => p.image_fit(bitmap, r, 1.0),
+        None => letter(p, c, "W", r),
+    }
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        // Four drops around a point.
-        Drawn::Mark => {
-            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                let s = r.h * 0.285;
-                let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);
-                p.fill(q, s * 0.38, if dx * dy > 0.0 { c.accent } else { c.accent.mix(c.text, 0.55) });
-            }
-        }
+        Drawn::Mark => wisp_mark(p, c, r),
     }
 }
 

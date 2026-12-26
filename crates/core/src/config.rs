@@ -50,7 +50,19 @@ choice!(
     DiskShows { Free, Activity }
 );
 choice!(Glass { Live, Wallpaper, Solid });
-choice!(Theme { Dark, Light, Auto });
+choice!(Theme { Dark, Light, Auto, Midnight, Graphite, Tide });
+impl Theme {
+    pub fn glass_palette(self, strength: f32) -> Option<crate::color::Palette> {
+        use crate::color::{rgb, Palette};
+        let (top, bottom, accent) = match self {
+            Self::Midnight => (0x24263d, 0x0b0e1c, 0xb8b1ff),
+            Self::Graphite => (0x2b2c31, 0x101114, 0xd3d7e2),
+            Self::Tide => (0x153338, 0x07171f, 0x81ded2),
+            _ => return None,
+        };
+        Some(Palette::glass(rgb(top), rgb(bottom), rgb(accent), strength))
+    }
+}
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
@@ -533,5 +545,19 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+}
+
+#[test]
+fn glass_themes_round_trip_and_keep_controls_legible() {
+    for theme in [Theme::Midnight, Theme::Graphite, Theme::Tide] {
+        let mut cfg = Config::default();
+        cfg.look.theme = theme;
+        let saved = toml::to_string(&cfg).unwrap();
+        assert_eq!(Config::parse(&saved).look.theme, theme);
+        let p = theme.glass_palette(0.7).unwrap();
+        assert!(p.text.contrast(p.solid) > 7.0);
+        assert!(p.accent.contrast(p.solid) > 4.5);
+        assert!(p.on_accent.contrast(p.accent) > 4.5);
     }
 }

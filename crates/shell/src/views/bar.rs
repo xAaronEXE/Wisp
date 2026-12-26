@@ -107,7 +107,10 @@ fn detail(st: &State, i: Island) -> String {
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
-            let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
+            let mut all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
+            if waiting_for_claude(st) {
+                all.push(tr("Claude: waiting for usage").into());
+            }
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
             what + &all.join(", ")
         }
@@ -154,6 +157,11 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
+fn waiting_for_claude(st: &State) -> bool {
+    use smooth_core::config::Seat;
+    st.claude_ready && st.cfg.ai.accounts.get("claude").is_none_or(|seat| *seat == Seat::Bar) && !st.accounts.iter().any(|p| p.id == "claude")
+}
+
 fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth_core::usage::Window)> {
     let seats = smooth_core::usage::seats(&st.cfg.ai, &st.accounts);
     st.accounts.iter().zip(seats).filter(|x| x.1 == smooth_core::config::Seat::Bar).filter_map(|(p, _)| Some((p, p.main(st.cfg.ai.number, utc(st))?)))
@@ -394,6 +402,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 });
                 f.x += (f.h - 24.0) / 2.0;
                 return;
+            }
+            if waiting_for_claude(st) && cfg.detail == Detail::Names {
+                f.text("Claude", 12.5, 400, c.dim);
+                f.gap(5.0);
+                f.text("—", 13.0, 600, c.faint);
+                any = true;
             }
             for (p, w) in on_bar(st) {
                 let v = w.used / 100.0;

@@ -44,7 +44,12 @@ pub fn draw(ui: &mut Ui, step: u8) {
             let set = |t: Theme| Act::Set(Rc::new(move |c| c.look.theme = t));
             ui.segments(
                 a.cut_top(42.0),
-                &[(tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)), (tr("Light").into(), t == Theme::Light, set(Theme::Light)), (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto))],
+                &[
+                    (tr("Midnight").into(), t == Theme::Midnight, set(Theme::Midnight)),
+                    (tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)),
+                    (tr("Light").into(), t == Theme::Light, set(Theme::Light)),
+                    (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto)),
+                ],
             );
             a.cut_top(14.0);
             ui.text(tr("Place on the screen"), a.cut_top(26.0), 12.5, 600, c.dim);
@@ -85,11 +90,6 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
     ui.text(sub, a.cut_top(24.0), 13.5, 400, ui.c.dim);
     a.cut_top(18.0);
 }
-/// The mark of the app: four drops around a point.
 pub fn mark(ui: &Ui, r: Rect) {
-    let c = ui.c;
-    let (s, gap) = (r.w * 0.46, r.w * 0.08);
-    for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
-        ui.p.fill(rect(r.x + (i % 2) as f32 * (s + gap), r.y + (i / 2) as f32 * (s + gap), s, s), s * 0.38, col);
-    }
+    wisp_mark(ui.p, &ui.c, r);
 }

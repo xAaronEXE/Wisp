@@ -202,6 +202,28 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Look => {
             l.section(tr("Glass"));
+            let previews = l.a.cut_top(78.0).inset(0.0, 4.0).columns(3, 8.0);
+            if !l.dry {
+                let styles = [(Theme::Midnight, tr("Midnight")), (Theme::Graphite, tr("Graphite")), (Theme::Tide, tr("Tide"))];
+                for ((theme, label), r) in styles.into_iter().zip(previews) {
+                    let Some(pal) = theme.glass_palette(0.95) else { continue };
+                    let active = cfg.look.theme == theme;
+                    let ui = &mut l.ui;
+                    ui.p.fill_gradient(r, ROW_RADIUS, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
+                    ui.p.stroke(r.inset(1.0, 1.0), ROW_RADIUS - 1.0, if active { 1.6 } else { 1.0 }, if active { pal.accent } else { pal.rim });
+                    let mut inner = r.inset(15.0, 10.0);
+                    let mut sample = inner.cut_top(21.0);
+                    ui.p.fill(sample.cut_left(40.0).inset(0.0, 6.0), 4.5, pal.accent);
+                    sample.cut_left(6.0);
+                    ui.p.fill(sample.cut_left(20.0).inset(0.0, 6.0), 4.5, pal.raised);
+                    if active {
+                        ui.p.ring(r.right() - 21.0, r.y + 20.0, 6.0, 1.5, 1.0, pal.accent, pal.accent);
+                        ui.p.circle(r.right() - 21.0, r.y + 20.0, 3.0, pal.accent);
+                    }
+                    ui.text(label, inner, 13.0, 600, pal.text);
+                    ui.spot(r, label, ROW_RADIUS, Act::Set(Rc::new(move |c| c.look.theme = theme))).role = Role::Radio(active);
+                }
+            }
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
             l.pick(
                 tr("Background"),
@@ -212,7 +234,9 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
-            accent(l);
+            if cfg.look.theme.glass_palette(cfg.look.tint).is_none() {
+                accent(l);
+            }
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
@@ -365,7 +389,8 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             if st.claude_ready {
-                l.row("Claude Code", tr("Connected: limits update while you use it"), 0.0);
+                let status = if st.accounts.iter().any(|p| p.id == "claude") { tr("Usage received from Claude Code") } else { tr("Waiting for Claude Code to report limits after a response") };
+                l.row("Claude Code", status, 0.0);
             } else {
                 l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
             }

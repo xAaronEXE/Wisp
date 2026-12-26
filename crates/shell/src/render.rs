@@ -39,6 +39,16 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        use smooth_core::config::Theme;
+        for (key, theme) in [("midnight", Theme::Midnight), ("graphite", Theme::Graphite), ("tide", Theme::Tide)] {
+            if has(key) {
+                st.cfg.look.theme = theme;
+                st.cfg.look.tint = 0.72;
+                if let Some(pal) = theme.glass_palette(st.cfg.look.tint) {
+                    st.pal = pal;
+                }
+            }
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "desktop" {
             use smooth_core::standalone::DesktopItem;

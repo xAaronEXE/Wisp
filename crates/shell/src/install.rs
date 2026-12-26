@@ -227,8 +227,14 @@ fn write_settings(m: serde_json::Map<String, serde_json::Value>) -> Result<(), S
 fn line_of(m: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
     m.get("statusLine")?.get("command")?.as_str()
 }
+fn status_line_matches(command: &str, executable: &Path) -> bool {
+    let Some(path) = command.trim().strip_suffix(FLAG).and_then(|s| s.strip_suffix(' ')) else { return false };
+    let path = path.trim().trim_matches('"').replace('/', "\\");
+    std::fs::canonicalize(path).is_ok_and(|actual| std::fs::canonicalize(executable).is_ok_and(|expected| expected == actual))
+}
+
 pub fn claude_ready() -> bool {
-    read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| c.contains(FLAG)))
+    read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| status_line_matches(c, &exe())))
 }
 /// Called only when the user asks for it.
 pub fn claude_setup() -> Result<(), String> {
@@ -288,8 +294,17 @@ pub fn claude_line() {
     let mut json = String::new();
     let _ = std::io::stdin().read_to_string(&mut json);
     let plan = smooth_core::usage::claude(&json, util::now());
-    if plan.is_some() {
-        let _ = write_atomic(&crate::jobs::claude_file(), json.as_bytes());
+    // Store only the two usage windows. The status payload also contains session and project details.
+    if let Some(ref p) = plan {
+        let mut limits = serde_json::Map::new();
+        for w in &p.windows {
+            let key = if w.length < 86400 { "five_hour" } else { "seven_day" };
+            limits.insert(key.to_owned(), serde_json::json!({"used_percentage": w.used, "resets_at": w.resets_at}));
+        }
+        let data = serde_json::json!({"rate_limits": limits}).to_string();
+        if write_atomic(&crate::jobs::claude_file(), data.as_bytes()).is_ok() {
+            call(Call::Usage);
+        }
     }
     if let Ok(line) = std::fs::read_to_string(earlier_line()) {
         let bash = (std::env::var_os("MSYSTEM").is_some() || std::env::var_os("SHELL").is_some()).then(git_bash).flatten();
@@ -312,4 +327,13 @@ pub fn claude_line() {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);
     }
     println!("{out}");
+}
+
+#[test]
+fn status_line_rejects_stale_paths_and_wrong_commands() {
+    let current = exe();
+    let path = current.to_string_lossy().replace('\\', "/");
+    assert!(status_line_matches(&format!("\"{path}\" {FLAG}"), &current));
+    assert!(!status_line_matches(&format!("{path}.missing {FLAG}"), &current));
+    assert!(!status_line_matches(&format!("{path} {FLAG} --try"), &current));
 }

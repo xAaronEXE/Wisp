@@ -755,6 +755,10 @@ impl App {
                 self.screen_time();
                 self.save();
             }
+            Ev::Call(Call::Usage) => {
+                self.st.claude_ready = crate::install::claude_ready();
+                self.after(Tick::Limits, 250);
+            }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -1104,7 +1108,7 @@ impl App {
             Lang::Pl => true,
         });
         let dark = match cfg.look.theme {
-            Theme::Dark => true,
+            Theme::Dark | Theme::Midnight | Theme::Graphite | Theme::Tide => true,
             Theme::Light => false,
             Theme::Auto => sys.dark,
         };
@@ -1122,7 +1126,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = cfg.look.theme.glass_palette(cfg.look.tint).unwrap_or_else(|| Palette::new(dark, accent, cfg.look.tint));
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {

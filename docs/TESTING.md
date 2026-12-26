@@ -2,7 +2,7 @@
 
 ## Startup and game-mode regression checks
 
-The reviewed source passed 210 tests on Windows with game history available.
+The reviewed source passed 214 tests on Windows with game history available.
 Run the optional game-history test only on a host with a populated Windows game list.
 
 ```powershell
@@ -11,6 +11,9 @@ cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline -- --include-ignored
 cargo build --workspace --release --locked --offline
 ```
+
+The glass themes have tests for contrast, tint and settings persistence. Preview the controls with
+`wisp.exe --render settings-look glass.png midnight`.
 
 Regression coverage includes the GUI executable header, redirected version output,
 invalid recovery arguments, exact startup target matching, both Windows keys,
