@@ -43,7 +43,7 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
-    Explorer,
+    Explorer(isize),
     /// The session ends; keep what must be kept.
     Ending,
     /// Another instance was started with this request.
@@ -208,7 +208,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // ABN_FULLSCREENAPP and friends: look at the windows again.
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
-            _ if m == explorer && explorer != 0 => push(Ev::Explorer),
+            _ if m == explorer && explorer != 0 => push(Ev::Explorer(me)),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize {
                 Call::Quit
             } else if w.0 == Call::Usage as usize {

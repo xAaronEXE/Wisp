@@ -152,6 +152,7 @@ pub struct App {
     pub link: Link,
     rx: Receiver<Msg>,
     host: isize,
+    explorer_bar: Option<isize>,
     pub to: Services,
     pub screens: Vec<Overlay>,
     /// Standalone shell only: the desktop layer behind normal windows.
@@ -280,6 +281,7 @@ impl App {
             link,
             rx,
             host,
+            explorer_bar: None,
             to,
             screens: vec![],
             desktop: None,
@@ -740,11 +742,17 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
-            Ev::Explorer => {
-                // A new taskbar knows nothing about the old one, nor about our strips.
-                if !self.run.trial && !self.run.standalone {
-                    taskbar::cover_again();
+            Ev::Explorer(receiver) => {
+                // TaskbarCreated reaches every overlay, including when our own tray announces itself.
+                if receiver != self.host || self.run.trial || self.run.standalone || !self.st.cfg.general.replace_taskbar {
+                    return;
                 }
+                let Some(bar) = taskbar::explorer_bars().into_iter().next().map(util::id) else { return };
+                if self.explorer_bar.replace(bar) == Some(bar) {
+                    return;
+                }
+                // A new taskbar knows nothing about the old one, nor about our strips.
+                taskbar::cover_again();
                 for s in &mut self.screens {
                     s.forget_strip();
                 }
@@ -1176,7 +1184,6 @@ impl App {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
         }
         self.restyle();
-        self.reserve();
         if self.run.standalone {
             self.rebuild_desktop();
         }
@@ -1223,6 +1230,8 @@ impl App {
         if self.build().is_ok() {
             if self.failed >= GIVE_BACK {
                 self.take_over();
+            } else {
+                self.reserve();
             }
             self.failed = 0;
         } else {
@@ -1267,6 +1276,7 @@ impl App {
             // Explorer is not running; Wisp itself is the tray host (Shell_TrayWnd) the apps see.
             tray::start(self.link.post(Msg::Tray));
         } else if on && g.replace_taskbar {
+            self.explorer_bar = taskbar::explorer_bars().into_iter().next().map(util::id);
             taskbar::hide();
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
@@ -1396,10 +1406,9 @@ impl App {
             self.game = game;
             if game {
                 self.close(false);
-                self.keys();
-            } else {
-                self.take_over();
             }
+            // Game mode only changed key handling. Keep both monitors' reservations intact.
+            self.keys();
             self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
