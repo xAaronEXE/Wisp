@@ -1,7 +1,13 @@
 # Changes
 
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+## 0.9.0
+
+- GPU activity appears between Memory and Processor in the default bar. Click for the same chart and ranked application list as Processor. Hover for engine and dedicated memory use.
+- AI limits can read Codex directly, with no browser extension. Older readings have a clock. Claude Desktop data is a local snapshot. Claude Code can update after responses.
+- New Wisp icon and Midnight, Graphite and Tide glass themes.
+- Improved per-monitor work areas, sign-in startup and Windows key handling in games.
+
+See docs/CHANGES.md for the 0.6–0.8 release history.
 
 ## 0.5.0
 

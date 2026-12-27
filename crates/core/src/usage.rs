@@ -76,7 +76,7 @@ impl Plan {
         // A limit on everything says more than one on a single model.
         let whole: Vec<_> = self.windows.iter().filter(|w| w.label.is_empty()).collect();
         let from = if whole.is_empty() { self.windows.iter().collect() } else { whole };
-        let from = from.into_iter().map(|w| w.current(now));
+        let from = from.into_iter().filter(|w| w.resets_at == 0 || w.resets_at > now).cloned();
         match which {
             Number::Fullest => from.max_by(|a, b| a.used.total_cmp(&b.used)),
             Number::Session => from.min_by_key(|w| w.length),
@@ -237,26 +237,36 @@ pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     let limits = v.get("rate_limits")?;
     let win = |k: &str, length: i64| {
         let w = limits.get(k)?;
-        Some(Window { label: String::new(), used: num(w, &["used_percentage"])? as f32, resets_at: secs(num(w, &["resets_at"])?), length })
+        let used = num(w, &["used_percentage"])?;
+        if !(0.0..=100.).contains(&used) {
+            return None;
+        }
+        Some(Window { label: String::new(), used: used as f32, resets_at: secs(num(w, &["resets_at"])?), length })
     };
     let windows: Vec<_> = [win("five_hour", 5 * 3600), win("seven_day", 7 * DAY)].into_iter().flatten().collect();
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
 }
 
-/// The last limits recorded in a Codex session file (one JSON object per line).
-pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
-    jsonl.lines().rev().filter(|l| l.contains("rate_limits")).find_map(|l| {
-        let v: Value = serde_json::from_str(l).ok()?;
-        let limits = v.pointer("/payload/rate_limits").or_else(|| v.get("rate_limits"))?;
-        let mut windows = vec![];
-        for k in ["primary", "secondary"] {
-            let Some(w) = limits.get(k).filter(|w| w.is_object()) else { continue };
-            let long = num(w, &["window_minutes"]).map(|m| length(Some(m))).unwrap_or(if k == "primary" { 5 * 3600 } else { 7 * DAY });
-            let resets_at = num(w, &["resets_at", "resetsAt", "reset_at"]).map(secs).or_else(|| num(w, &["resets_in_seconds"]).map(|t| seen + secs(t)))?;
-            windows.push(Window { label: String::new(), used: num(w, &["used_percent", "usedPercent"])? as f32, resets_at, length: long });
+/// Read the account quota only. Never infer a session allowance from context tokens.
+pub fn codex(json: &str, seen: i64) -> Option<Plan> {
+    let response: Value = serde_json::from_str(json).ok()?;
+    let limits = response.pointer("/rateLimitsByLimitId/codex").or_else(|| response.get("rateLimits"))?;
+    if limits.get("limitId").and_then(Value::as_str).is_some_and(|id| id != "codex") {
+        return None;
+    }
+    let mut windows = Vec::new();
+    for key in ["primary", "secondary"] {
+        let Some(w) = limits.get(key).filter(|w| w.is_object()) else { continue };
+        let used = w.get("usedPercent")?.as_f64()?;
+        let resets_at = w.get("resetsAt")?.as_i64()?;
+        let minutes = w.get("windowDurationMins")?.as_i64()?;
+        if !(0.0..=100.).contains(&used) || minutes <= 0 || resets_at <= seen {
+            continue;
         }
-        (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
-    })
+        windows.push(Window { label: String::new(), used: used as f32, resets_at, length: minutes.checked_mul(60)? });
+    }
+    windows.sort_by_key(|w| w.length);
+    (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
 }
 
 /// One of the files in which T3 Code keeps what it knows about a provider.
@@ -382,9 +392,12 @@ mod tests {
         assert_eq!(claude("nope", 0), None);
     }
     #[test]
-    fn reads_the_last_codex_line() {
-        let f = "{\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":10.0,\"window_minutes\":300,\"resets_at\":50}}}}\n{\"x\":1}\n{\"payload\":{\"rate_limits\":{\"primary\":{\"used_percent\":46.0,\"window_minutes\":300,\"resets_at\":99},\"secondary\":{\"used_percent\":61.0,\"window_minutes\":10080,\"resets_in_seconds\":10}}}}\nbroken rate_limits";
-        assert_eq!(codex(f, 100).unwrap().windows, [win(46.0, 99, 18000), win(61.0, 110, 7 * DAY)]);
+    fn reads_only_reported_codex_windows() {
+        let f = r#"{"rateLimits":{"limitId":"codex","primary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":999},"secondary":null}}"#;
+        assert_eq!(codex(f, 100).unwrap().windows, [win(2., 999, 604800)]);
+        assert!(codex(f, 999).is_none());
+        assert!(codex(&f.replace("codex", "other"), 100).is_none());
+        assert!(codex(&f.replace(":2,", ":102,"), 100).is_none());
     }
     const T3: &str = r#"{"displayName":"Work","driver":"cursor","instanceId":"cursor_work","enabled":true,"auth":{"x":1},"usageLimits":{"checkedAt":"1970-01-02T00:00:10.500Z","windows":[
         {"id":"a","kind":"monthly","label":"Other Models","usedPercent":100,"resetsAt":"1970-01-03T01:00:00.000Z","windowDurationMins":44640},

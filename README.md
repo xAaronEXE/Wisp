@@ -19,39 +19,30 @@ Tide (teal). Choose Live for a blurred desktop backdrop. Tint controls how much
 of that backdrop shows through. Dark, Light and Like Windows still support custom accents.
 The Start button, Windows shortcut and app panels share the flowing W symbol.
 
-## Live usage for Claude, Gemini and Grok
+## GPU analytics
 
-Wisp checks for changes to local usage files every two seconds. Codex continues
-to use its own session records. Hover over the AI pill to see the age of older
-readings. The first four services appear on the bar by default. Change individual
-accounts under **Settings → AI limits**.
+The GPU pill sits between memory and CPU in the default order. Existing profiles
+can add it in **Settings → Bar**. The sparkline tracks the busiest physical GPU
+engine. Click for a larger graph and the six busiest applications. Hover for
+the engine type and dedicated memory in use on the same adapter. A dash means the Windows counter has no valid sample yet.
 
-### Optional browser connection
+## AI limits
 
-1. In the installed app, open **Settings → AI limits → Claude · Gemini · Grok → Set up**.
-   This registers a per-user native messaging host for Chrome and Edge and shows
-   instructions inside Wisp. Choose **Copy path** to copy the extension folder path.
-2. In `edge://extensions` or `chrome://extensions`, enable Developer mode,
-   choose **Load unpacked**, and paste the path in the folder picker. Review the permissions.
-3. Open [Claude usage](https://claude.ai/settings/usage), [Gemini](https://gemini.google.com/)
-   under **Settings → Usage**, or the [Grok dashboard](https://grok.com/dashboard).
-   On each tab, click the Wisp extension while the usage percentages are visible.
-   **ON** means Wisp acknowledged a sample. **?** means check the page and **!**
-   means check the native host setup.
-4. Leave the selected pages open. Click again to stop or close the tab.
-   Reconnect after a browser restart. Remove the extension in browser settings
-   to disable it. Uninstalling Wisp removes its host registration.
+Wisp no longer uses a browser extension. The first four providers appear on the
+bar by default. Choose accounts in **Settings → AI limits**. The clock marks a
+reading at least two minutes old. Hover for the sample age. A missing quota is
+not a fresh allowance. Provider reporting delays can affect every reading.
 
-The extension checks the selected view for changed percentages every 2.5 seconds.
-Inactive Claude and Grok usage tabs can reload every two minutes. Gemini's
-usage panel must stay open and may need a manual refresh. Background tabs can
-be throttled. The reader expects English usage labels and percentages, and
-page layout changes can affect it. It does not query private APIs or export
-page text or credentials. The extension keeps the selected tab URL in browser
-session storage while connected. Wisp receives the provider and percentages.
-These readings expire after 30 minutes without a new sample. Older local
-sources may then become visible again. A reading is a snapshot of what the
-provider displayed, not a live billing guarantee.
+When Codex is enabled, Wisp starts the installed Windows Codex package's
+app server over a private standard input/output connection. It reads the
+signed-in account's reported limits every minute with the AI pill enabled,
+and requests a refresh when you open it (minimum ten seconds between reads).
+It does not scan chat logs. No Codex session meter is inferred from tokens.
+The Codex reader is turned off with the Codex switch.
+
+Gemini and Grok need a local quota feed. Wisp checks for changes every two
+seconds and expires these feeds after 30 minutes or at an earlier reported
+reset. It does not read browser cookies or export credentials.
 
 Local tools may also write `claude.json`, `gemini.json` or `grok.json` inside
 `%LOCALAPPDATA%\WispDesktop\usage`. Each accepts `{"used_percentage":25}`
@@ -91,7 +82,7 @@ The startup toggle applies to this exact executable. After moving or installing 
 check the toggle again. Windows Startup Apps settings take precedence. A recovery helper
 restores the taskbar after an unexpected exit. It never restarts the app.
 
-## Current state (version 0.8.0)
+## Current state (version 0.9.0)
 
 Wisp now has the guarded pieces of a standalone shell: desktop layer, Shell Launcher
 launcher/registration, recovery and a VM validation harness. **It is not enabled on Windows
@@ -157,7 +148,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **220 passed**, including the optional game-history test. Details
+`target/release/wisp-standalone.exe`. Tests: **221 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

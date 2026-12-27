@@ -81,31 +81,6 @@ fn folder(var: &str, rest: &str) -> PathBuf {
 fn home() -> PathBuf {
     folder("LOCALAPPDATA", r"Programs\WispDesktop")
 }
-const BRIDGE_KEYS: [&str; 2] = [r"Software\Google\Chrome\NativeMessagingHosts\com.wispdesktop.usage", r"Software\Microsoft\Edge\NativeMessagingHosts\com.wispdesktop.usage"];
-const EXTENSION: [(&str, &[u8]); 3] =
-    [("manifest.json", include_bytes!("../../../browser/manifest.json")), ("worker.js", include_bytes!("../../../browser/worker.js")), ("mark.png", include_bytes!("../res/mark.png"))];
-fn export_browser(folder: &Path) -> Done {
-    for (name, bytes) in EXTENSION {
-        write_atomic(&folder.join(name), bytes).map_err(wrong)?;
-    }
-    Ok(())
-}
-
-/// Opt in from AI limits. The browser still asks the user to load the extension.
-pub fn browser_usage() -> windows::core::Result<PathBuf> {
-    if exe() != home().join("wisp.exe") {
-        return Err(wrong("Install Wisp first."));
-    }
-    let folder = home().join("Wisp Usage");
-    export_browser(&folder)?;
-    let host = home().join("usage-host.json");
-    let manifest = serde_json::json!({"name":"com.wispdesktop.usage","description":"Wisp usage percentages","path":exe(),"type":"stdio","allowed_origins":[crate::browser::ORIGIN]});
-    write_atomic(&host, manifest.to_string().as_bytes()).map_err(wrong)?;
-    for key in BRIDGE_KEYS {
-        util::reg_set_text(HKEY_CURRENT_USER, key, "", &host.to_string_lossy())?;
-    }
-    Ok(folder)
-}
 fn shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Wisp Desktop.lnk")
 }
@@ -193,15 +168,6 @@ pub fn uninstall() -> Done {
         let _ = std::fs::remove_file(&helper);
     }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
-    for key in BRIDGE_KEYS {
-        util::reg_delete_tree(HKEY_CURRENT_USER, key);
-    }
-    let _ = std::fs::remove_file(home().join("usage-host.json"));
-    let folder = home().join("Wisp Usage");
-    for (name, _) in EXTENSION {
-        let _ = std::fs::remove_file(folder.join(name));
-    }
-    let _ = std::fs::remove_dir(folder);
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os(smooth_core::HOME_VAR).is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {

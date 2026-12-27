@@ -215,8 +215,6 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
-    BrowserUsage,
-    CopyUsagePath,
     /// Ask for a new version now.
     LookForUpdate,
     Update,
@@ -376,6 +374,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -424,8 +423,6 @@ pub struct State {
     /// The main one of the screens with a bar.
     pub main: isize,
     pub claude_ready: bool,
-    pub usage_setup: Option<String>,
-    pub usage_path_copied: bool,
     pub autostart: bool,
 }
 
@@ -467,6 +464,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -506,8 +504,6 @@ impl State {
             monitor: 0,
             main: 0,
             claude_ready: false,
-            usage_setup: None,
-            usage_path_copied: false,
             autostart: false,
         }
     }

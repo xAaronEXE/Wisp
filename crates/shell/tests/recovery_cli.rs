@@ -20,12 +20,12 @@ fn status_diagnose_and_capabilities_work_without_profile() {
     let s = run(&home, &["--status"]);
     assert!(s.status.success());
     let text = String::from_utf8_lossy(&s.stdout);
-    assert!(text.contains("Wisp 0.8.0"), "{text}");
+    assert!(text.contains(concat!("Wisp ", env!("CARGO_PKG_VERSION"))), "{text}");
     assert!(text.contains("Data folder:"), "{text}");
     let d = run(&home, &["--diagnose"]);
     assert!(d.status.success());
     let text = String::from_utf8_lossy(&d.stdout);
-    assert!(text.contains("product=Wisp version=0.8.0"), "{text}");
+    assert!(text.contains(concat!("product=Wisp version=", env!("CARGO_PKG_VERSION"))), "{text}");
     let c = run(&home, &["--capabilities"]);
     assert!(c.status.success());
     assert!(String::from_utf8_lossy(&c.stdout).contains("standalone"));

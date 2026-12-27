@@ -24,6 +24,9 @@ pub struct Disk {
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    pub gpu: Option<f32>,
+    pub vram: Option<u64>,
+    pub engine: String,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -33,6 +36,7 @@ pub struct Stats {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
+    pub gpu: f32,
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
@@ -40,6 +44,7 @@ pub struct Process {
 
 #[derive(Default)]
 pub struct Sampler {
+    gpu: Option<GpuQuery>,
     cpu: (u64, u64),
     net: Option<(u64, u64, Instant)>,
     /// Idle time and clock of each drive, by its number.
@@ -62,6 +67,9 @@ fn cpu_times() -> (u64, u64) {
 
 impl Sampler {
     pub fn sample(&mut self) -> Stats {
+        self.sample_with_gpu(true)
+    }
+    pub fn sample_with_gpu(&mut self, show_gpu: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -80,7 +88,13 @@ impl Sampler {
         self.net = Some((rx, tx, now));
         let mut disks = disks();
         self.activity(&mut disks);
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        if !show_gpu {
+            self.gpu = None;
+        } else if self.gpu.is_none() {
+            self.gpu = GpuQuery::open();
+        }
+        let (gpu, vram, engine) = self.gpu.as_mut().map(GpuQuery::sample).unwrap_or_default();
+        Stats { gpu, vram, engine, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -95,6 +109,9 @@ impl Sampler {
         self.drives = seen;
     }
 
+    pub fn gpu_top(&self, n: usize) -> Vec<Process> {
+        self.gpu.as_ref().map(|q| rank_gpu(&q.samples, n, crate::util::process_path)).unwrap_or_default()
+    }
     /// The hungriest programs, processes of one program added together.
     pub fn top(&mut self, n: usize, by_memory: bool) -> Vec<Process> {
         let mut out: Vec<Process> = vec![];
@@ -124,7 +141,7 @@ impl Sampler {
                                 o.cpu += cpu;
                                 o.memory += c.PrivateUsage as u64;
                             }
-                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 }),
+                            None => out.push(Process { exe, cpu, gpu: 0., memory: c.PrivateUsage as u64 }),
                         }
                     }
                 }
@@ -219,4 +236,132 @@ mod tests {
         // After a drive was taken out and another has its number.
         assert_eq!(busy((500, 900), (1, 2)), 0.0);
     }
+}
+
+use windows::Win32::System::Performance::*;
+
+#[derive(Default)]
+struct GpuQuery {
+    query: PDH_HQUERY,
+    engines: PDH_HCOUNTER,
+    dedicated: PDH_HCOUNTER,
+    ready: bool,
+    samples: Vec<(String, f64)>,
+}
+impl Drop for GpuQuery {
+    fn drop(&mut self) {
+        if !self.query.is_invalid() {
+            unsafe {
+                PdhCloseQuery(self.query);
+            }
+        }
+    }
+}
+impl GpuQuery {
+    fn open() -> Option<Self> {
+        let mut q = Self::default();
+        unsafe {
+            if PdhOpenQueryW(PCWSTR::null(), 0, &mut q.query) != 0 || PdhAddEnglishCounterW(q.query, w!("\\GPU Engine(*)\\Utilization Percentage"), 0, &mut q.engines) != 0 {
+                return None;
+            }
+            PdhAddEnglishCounterW(q.query, w!("\\GPU Adapter Memory(*)\\Dedicated Usage"), 0, &mut q.dedicated);
+        }
+        Some(q)
+    }
+    fn sample(&mut self) -> (Option<f32>, Option<u64>, String) {
+        self.samples.clear();
+        if unsafe { PdhCollectQueryData(self.query) } != 0 {
+            self.ready = false;
+            return Default::default();
+        }
+        if !std::mem::replace(&mut self.ready, true) {
+            return Default::default();
+        }
+        self.samples = values(self.engines);
+        let Some((engine, load)) = busiest(&self.samples) else { return Default::default() };
+        let (adapter, kind) = engine.split_once("_eng_").unwrap_or_default();
+        let name = kind.split_once("_engtype_").map(|(_, s)| s).unwrap_or_default();
+        let mem = values(self.dedicated).into_iter().find(|(key, _)| key.eq_ignore_ascii_case(adapter)).map(|(_, n)| n as u64);
+        (Some(load), mem, name.to_string())
+    }
+}
+fn values(counter: PDH_HCOUNTER) -> Vec<(String, f64)> {
+    let mut out = vec![];
+    if counter.is_invalid() {
+        return out;
+    }
+    unsafe {
+        let (mut bytes, mut n) = (0, 0);
+        if PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut bytes, &mut n, None) != PDH_MORE_DATA || bytes > 16 * 1024 * 1024 {
+            return out;
+        }
+        let mut buf = vec![PDH_FMT_COUNTERVALUE_ITEM_W::default(); (bytes as usize).div_ceil(size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>())];
+        if PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut bytes, &mut n, Some(buf.as_mut_ptr())) == 0 {
+            for item in buf.iter().take(n as usize) {
+                if item.FmtValue.CStatus > 1 || item.szName.is_null() {
+                    continue;
+                }
+                let value = item.FmtValue.Anonymous.doubleValue;
+                if value.is_finite() && value >= 0.0 {
+                    if let Ok(key) = item.szName.to_string() {
+                        out.push((key, value));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+/// Sum processes sharing one physical engine before picking the busiest engine.
+fn busiest(samples: &[(String, f64)]) -> Option<(String, f32)> {
+    let mut engines = std::collections::BTreeMap::new();
+    for (key, percent) in samples {
+        let Some(pos) = key.find("luid_") else { continue };
+        let engine = key[pos..].split('#').next()?;
+        *engines.entry(engine.to_string()).or_insert(0.0f64) += percent;
+    }
+    engines.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, n)| (k, (n / 100.).min(1.) as f32))
+}
+#[test]
+fn gpu_groups_processes_but_keeps_engines_separate() {
+    let samples = vec![("pid_1_luid_a_phys_0_eng_0_engtype_3D".into(), 23.), ("pid_2_luid_a_phys_0_eng_0_engtype_3D".into(), 31.), ("pid_1_luid_a_phys_0_eng_1_engtype_Copy".into(), 49.)];
+    assert_eq!(busiest(&samples).unwrap().1, 0.54);
+    assert!(busiest(&[]).is_none());
+}
+
+/// Combine processes belonging to the same application on each physical engine.
+/// Engines run concurrently, so the busiest one represents that application's load.
+fn rank_gpu(samples: &[(String, f64)], n: usize, mut resolve: impl FnMut(u32) -> Option<String>) -> Vec<Process> {
+    let mut paths = std::collections::HashMap::new();
+    let mut apps = std::collections::BTreeMap::new();
+    for (instance, value) in samples {
+        if *value <= 0.0 {
+            continue;
+        }
+        let Some((pid, engine)) = instance.strip_prefix("pid_").and_then(|s| s.split_once("_luid_")) else { continue };
+        let Ok(pid) = pid.parse::<u32>() else { continue };
+        let Some(path) = paths.entry(pid).or_insert_with(|| resolve(pid)).as_ref() else { continue };
+        let engine = engine.split('#').next().unwrap_or(engine);
+        let loads = apps.entry(path.clone()).or_insert_with(std::collections::BTreeMap::new);
+        *loads.entry(engine).or_insert(0.0f64) += value;
+    }
+    let mut result: Vec<_> = apps.into_iter().map(|(exe, loads)| Process { exe, gpu: (loads.into_values().fold(0., f64::max) / 100.).min(1.) as f32, cpu: 0., memory: 0 }).collect();
+    result.sort_by(|a, b| b.gpu.total_cmp(&a.gpu));
+    result.truncate(n);
+    result
+}
+
+#[test]
+fn ranks_gpu_apps_without_adding_parallel_engines() {
+    let entries =
+        vec![("pid_1_luid_a_eng_0".into(), 22.), ("pid_2_luid_a_eng_0".into(), 23.), ("pid_1_luid_a_eng_1".into(), 34.), ("pid_3_luid_a_eng_0".into(), 38.), ("pid_4_luid_a_eng_0".into(), 50.)];
+    let apps = rank_gpu(&entries, 6, |id| match id {
+        1 | 2 => Some("game".into()),
+        3 => Some("editor".into()),
+        _ => None,
+    });
+    assert_eq!(apps.len(), 2);
+    assert_eq!(apps[0].exe, "game");
+    assert_eq!(apps[0].gpu, 0.45);
+    assert_eq!(apps[1].gpu, 0.38);
 }

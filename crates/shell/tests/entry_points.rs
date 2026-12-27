@@ -2,31 +2,6 @@ use std::process::Command;
 
 const SHELL: &str = env!("CARGO_BIN_EXE_wisp");
 
-#[test]
-fn browser_bridge_accepts_framed_quota_and_returns_acknowledgement() {
-    use std::io::Write;
-    use std::process::Stdio;
-    let dir = std::env::temp_dir().join(format!("wisp-browser-test-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let mut child =
-        Command::new(SHELL).arg("chrome-extension://ghjemdaipmdebelhbjfjlpkhpdoaefij/").arg("--parent-window=0").env("WISP_HOME", &dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    let msg = br#"{"provider":"grok","data":{"weekly":18},"ignored":"secret"}"#;
-    let mut input = child.stdin.take().unwrap();
-    input.write_all(&(msg.len() as u32).to_le_bytes()).unwrap();
-    input.write_all(msg).unwrap();
-    drop(input);
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    assert_eq!(output.stdout, b"\x0b\0\0\0{\"ok\":true}");
-    let file = dir.join("usage/grok.json");
-    let data = std::fs::read_to_string(&file).unwrap();
-    assert!(!data.contains("secret"));
-    assert!(data.contains("18.0"));
-    std::fs::remove_file(file).unwrap();
-    std::fs::remove_dir(dir.join("usage")).unwrap();
-    std::fs::remove_dir(dir).unwrap();
-}
-
 fn assert_windows_gui(path: &str) {
     let bytes = std::fs::read(path).unwrap();
     let pe = u32::from_le_bytes(bytes[0x3c..0x40].try_into().unwrap()) as usize;

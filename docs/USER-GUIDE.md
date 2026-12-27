@@ -1,5 +1,18 @@
 # Wisp user guide
 
+## Wisp 0.9.0
+
+Extract the Windows archive and run `wisp.exe --try` for preview mode. Use
+`wisp.exe --install` for the per-user install. Check **Start with Windows**
+in General after installing. Existing profiles keep their saved bar order.
+In **Settings → Bar**, add GPU between Memory and Processor. Click GPU for
+the busiest apps or hover for engine and dedicated memory use.
+
+Under **AI limits**, enable Codex to request account limits from the installed
+Windows Codex app. Claude Code can supply readings through its status line.
+Claude Desktop readings can lag. A clock marks older data. A browser extension
+is no longer used. Remove any old Wisp Usage extension from your browser.
+
 ## Upgrading from Wisp 0.5.0 (the old profile)
 
 Wisp 0.6.0 is a separate product namespace. It does **not** touch your old profile in
@@ -71,11 +84,11 @@ More detail in [RECOVERY.md](RECOVERY.md).
 | `wisp.exe --restore` | Bring the Windows taskbar back at once. |
 | `wisp.exe --install` | Copy to `Programs\WispDesktop`, shortcut `Wisp Desktop.lnk`, per-user Installed apps entry. |
 | `wisp.exe --uninstall` | Remove WispDesktop entries and program copy; asks before deleting settings. |
-| `wisp.exe --version` | Prints `Wisp 0.8.0`. |
+| `wisp.exe --version` | Prints `Wisp 0.9.0`. |
 | `wisp.exe --help` | Lists options. |
 
 ## Privacy defaults
 
-Clipboard history, screen time, GitHub/calendar feeds, AI limits, notifications, alert codes
+Clipboard history, screen time, GitHub/calendar feeds, Codex and T3 queries, notifications, alert codes
 and screenshots all default to off. Update checks are disabled; the About page shows
 "Local build: update checks are off until a release feed exists". See [PRIVACY.md](PRIVACY.md).

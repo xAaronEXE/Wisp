@@ -100,6 +100,16 @@ fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
+        Island::Gpu => {
+            let mut parts = vec![s.gpu.map(percent).unwrap_or_else(|| "—".into())];
+            if !s.engine.is_empty() {
+                parts.push(s.engine.clone());
+            }
+            if let Some(mem) = s.vram {
+                parts.push(format!("{} VRAM", bytes(mem)));
+            }
+            parts.join(" · ")
+        }
         Island::Cpu => percent(s.cpu),
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {} {}", d.letter, bytes(d.free), tr("free")),
@@ -153,6 +163,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
+        Island::Gpu => w("GPU"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
@@ -356,14 +367,29 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(6.0);
             f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
         }
-        Island::Cpu => {
-            let v = st.stats.cpu;
-            f.icon(g::CPU, 15.0, c.dim);
+        Island::Gpu | Island::Cpu => {
+            let gpu = i == Island::Gpu;
+            let value = if gpu { st.stats.gpu } else { Some(st.stats.cpu) };
+            let v = value.unwrap_or_default();
+            if gpu {
+                f.add(19.0, |ui, r| {
+                    let x = r.x;
+                    let y = r.cy() - 6.;
+                    ui.p.fill(rect(x, y, 19., 12.), 2.5, c.dim);
+                    for dx in [5., 14.] {
+                        ui.p.circle(x + dx, y + 6., 3.6, c.solid);
+                        ui.p.circle(x + dx, y + 6., 1.35, c.text);
+                    }
+                    ui.p.fill(rect(x + 3., y + 13., 10., 1.5), 0.5, c.dim);
+                });
+            } else {
+                f.icon(g::CPU, 15.0, c.dim);
+            }
             f.gap(7.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            f.sized(&value.map(percent).unwrap_or_else(|| "—".into()), "100%", 13.0, 600, c.text);
             f.gap(8.0);
             f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = st.cpu.iter().copied().collect();
+                let mut h: Vec<f32> = if gpu { &st.gpu } else { &st.cpu }.iter().copied().collect();
                 while h.len() < 30 {
                     h.insert(0, 0.0);
                 }
@@ -428,7 +454,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&p.name, 12.5, 400, c.dim);
                     f.gap(5.0);
                 }
-                f.sized(&percent(shown), "88%", 13.0, 600, c.text);
+                if utc(st) - p.seen >= 120 {
+                    f.icon(g::CLOCK, 11.0, c.faint);
+                    f.gap(4.0);
+                }
+                f.sized(&percent(shown), "100%", 13.0, 600, c.text);
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);

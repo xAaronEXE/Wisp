@@ -377,25 +377,6 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
             }
-            Act::BrowserUsage => {
-                if self.st.usage_setup.take().is_none() {
-                    match crate::install::browser_usage() {
-                        Ok(path) => self.st.usage_setup = Some(path.to_string_lossy().into_owned()),
-                        Err(e) => self.say(tr("That did not work"), &e.message()),
-                    }
-                }
-                self.st.usage_path_copied = false;
-                self.dirty |= topic::VIEW;
-            }
-            Act::CopyUsagePath => {
-                if let Some(path) = &self.st.usage_setup {
-                    self.st.usage_path_copied = self.copy(path);
-                    if !self.st.usage_path_copied {
-                        self.say(tr("That did not work"), tr("Copy path"));
-                    }
-                    self.dirty |= topic::VIEW;
-                }
-            }
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),

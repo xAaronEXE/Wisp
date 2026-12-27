@@ -122,12 +122,13 @@ struct Passing {
 }
 
 pub struct Services {
+    codex: Sender<bool>,
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
-    pub stats: Sender<Option<bool>>,
+    pub stats: Sender<(Option<Island>, bool)>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -265,6 +266,7 @@ impl App {
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         let to = Services {
+            codex: crate::quota::start(link.clone()),
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
@@ -478,12 +480,12 @@ impl App {
 
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
-        let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+        let bar = self.visible && self.screens.iter().any(|s| s.side == Side::Here);
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Gpu | Island::Cpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -548,11 +550,11 @@ impl App {
             }
             Tick::Stats => {
                 let top = match self.shown.panel.as_ref().map(|p| &p.what) {
-                    Some(What::Widget(Island::Memory)) => Some(true),
-                    Some(What::Widget(Island::Cpu)) => Some(false),
+                    Some(What::Widget(i @ (Island::Memory | Island::Cpu | Island::Gpu))) => Some(*i),
                     _ => None,
                 };
-                let _ = self.to.stats.send(top);
+                let gpu = self.st.cfg.bar.order.contains(&Island::Gpu) || self.panel() == Some(&What::Widget(Island::Gpu));
+                let _ = self.to.stats.send((top, gpu));
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -657,6 +659,7 @@ impl App {
             }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
+                let _ = self.to.codex.send(self.st.cfg.ai.codex && !self.run.hands_off);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
@@ -943,6 +946,14 @@ impl App {
             }
             Msg::Stats(s, top) => {
                 st.cpu.push_back(s.cpu);
+                if let Some(gpu) = s.gpu {
+                    st.gpu.push_back(gpu);
+                    if st.gpu.len() > 60 {
+                        st.gpu.pop_front();
+                    }
+                } else {
+                    st.gpu.clear();
+                }
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
@@ -951,8 +962,10 @@ impl App {
                     st.traffic.pop_front();
                 }
                 st.stats = s;
-                if let Some(t) = top {
-                    st.top = t;
+                if let Some((i, t)) = top {
+                    if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Widget(i)) {
+                        st.top = t;
+                    }
                 }
                 self.dirty |= topic::STATS;
             }
@@ -1052,7 +1065,28 @@ impl App {
                 self.dirty |= topic::GITHUB;
             }
             Msg::UsageChanged => self.after(Tick::Limits, 50),
-            Msg::Limits(accounts, found) => {
+            Msg::Codex(plan) => {
+                if st.cfg.ai.codex {
+                    st.accounts.retain(|p| p.id != "codex");
+                    if let Some(p) = plan {
+                        let index = usize::from(st.accounts.first().is_some_and(|a| a.id == "claude"));
+                        st.accounts.insert(index, p);
+                    }
+                    self.dirty |= topic::LIMITS;
+                    self.limits();
+                }
+            }
+            Msg::Limits(mut accounts, found) => {
+                if st.cfg.ai.codex {
+                    if let Some(p) = st.accounts.iter().find(|p| p.id == "codex") {
+                        let mut p = p.clone();
+                        p.windows.retain(|w| w.resets_at > util::now());
+                        if !p.windows.is_empty() {
+                            let index = usize::from(accounts.first().is_some_and(|a| a.id == "claude"));
+                            accounts.insert(index, p);
+                        }
+                    }
+                }
                 if st.accounts != accounts || st.found != found {
                     (st.accounts, st.found) = (accounts, found);
                     self.dirty |= topic::LIMITS;
@@ -1661,7 +1695,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Gpu | Island::Cpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }

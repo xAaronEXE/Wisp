@@ -1,10 +1,18 @@
 # Wisp privacy
 
+Wisp detects local Claude Desktop plan history and local percentage feeds in
+the Wisp usage directory. These stay on this PC. When Codex is enabled, Wisp
+starts the installed Codex app server over local pipes and asks for account
+limits. Codex may contact its service using its own sign-in. Wisp does not
+read Codex conversation logs or handle account tokens. No browser extension
+is needed. GPU analytics use Windows performance counters and resolve app
+names locally while the list is open.
+
 Wisp is local-first free software: no telemetry, no accounts, no ads, no update nagging.
 
 ## Defaults
 
-Every private data source is off unless you enable it: clipboard history, screen time,
+The following sources are off unless you enable them. Clipboard history, screen time,
 GitHub/calendar feeds, AI limits (T3 / Codex and custom sources), notification reading,
 alert codes and screenshots, Claude Code status-line hook, and weather town. Update checking
 is disabled (`release::FEED_READY = false`); no GitHub release request is made.
