@@ -55,6 +55,7 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
+    UsageChanged,
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -354,6 +355,32 @@ pub fn github(link: &Link, user: &str) {
 pub fn claude_file() -> PathBuf {
     data_dir().join("claude.json")
 }
+const DESKTOP: [(&str, &str); 2] = [("LOCALAPPDATA", r"Claude-Data\claude_pzs8sxrjxfjjc"), ("APPDATA", "Claude")];
+fn desktop_files() -> impl Iterator<Item = PathBuf> {
+    DESKTOP.into_iter().filter_map(|(root, folder)| Some(PathBuf::from(std::env::var_os(root)?).join(folder).join("plan-usage-history.json")))
+}
+const PROVIDERS: [&str; 3] = ["claude", "gemini", "grok"];
+pub fn feed(provider: &str) -> PathBuf {
+    data_dir().join("usage").join(format!("{provider}.json"))
+}
+
+/// Watch small local files without repeatedly scanning Codex sessions or calling a web source.
+pub fn watch_usage(link: &Link) {
+    let link = link.clone();
+    thread("usage changes", move || {
+        let paths: Vec<_> = desktop_files().chain(PROVIDERS.map(feed)).chain([claude_file()]).collect();
+        let stamp = || paths.iter().map(|p| p.metadata().ok().and_then(|m| Some((m.modified().ok()?, m.len())))).collect::<Vec<_>>();
+        let mut previous = stamp();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let current = stamp();
+            if previous != current {
+                previous = current;
+                link.send(Msg::UsageChanged);
+            }
+        }
+    });
+}
 fn age(p: &std::path::Path) -> Option<i64> {
     Some(p.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64)
 }
@@ -394,9 +421,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         all.retain(|p| !p.windows.is_empty());
         let claude_code = !all.is_empty();
         let mut claude_desktop = None;
-        for (root, folder) in [("LOCALAPPDATA", r"Claude-Data\claude_pzs8sxrjxfjjc"), ("APPDATA", "Claude")] {
-            let Some(dir) = std::env::var_os(root) else { continue };
-            let file = PathBuf::from(dir).join(folder).join("plan-usage-history.json");
+        for file in desktop_files() {
             let Ok(text) = std::fs::read_to_string(file) else { continue };
             if let Some(plan) = usage::claude_desktop(&text, os::util::now()) {
                 claude_desktop = Some(plan.seen.max(claude_desktop.unwrap_or_default()));
@@ -423,13 +448,23 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             found.own.push(own.len());
             all.extend(own);
         }
+        for provider in PROVIDERS {
+            let f = feed(provider);
+            if !f.metadata().is_ok_and(|m| m.len() <= 65536) {
+                continue;
+            }
+            let Ok(data) = std::fs::read_to_string(&f) else { continue };
+            all.extend(usage::live(provider, &data, age(&f).unwrap_or_default(), os::util::now()));
+        }
         all = usage::merge(all);
         // Claude and Codex first, accounts of one service together.
         let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
         all.sort_by_key(|p| match p.id.as_str() {
             "claude" => 0,
             "codex" => 1,
-            _ => 2 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
+            "gemini" => 2,
+            "grok" => 3,
+            _ => 4 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
         });
         link.send(Msg::Limits(all, found));
     });

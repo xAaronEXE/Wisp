@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod acts;
 mod app;
+mod browser;
 mod clips;
 mod desktop;
 mod drop;
@@ -98,6 +99,7 @@ fn main() {
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--wisp-statusline" => install::claude_line(),
+        browser::ORIGIN => std::process::exit(browser::run()),
         "--import-from" => {
             let src = std::path::PathBuf::from(arg(1));
             if first != "--import-from" || arg(1).is_empty() {

@@ -377,6 +377,10 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
             }
+            Act::BrowserUsage => match crate::install::browser_usage() {
+                Ok(path) => self.act(Act::Url(path.to_string_lossy().into_owned()), at),
+                Err(e) => self.say(tr("That did not work"), &e.message()),
+            },
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
                     Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),

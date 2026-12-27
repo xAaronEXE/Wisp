@@ -107,7 +107,15 @@ fn detail(st: &State, i: Island) -> String {
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
-            let mut all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
+            let mut all: Vec<_> = on_bar(st)
+                .map(|(p, w)| {
+                    let mut text = format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)));
+                    if p.seen > 0 && utc(st) - p.seen >= 60 {
+                        text += &format!(" ({} {})", tr("Last seen"), span(utc(st) - p.seen));
+                    }
+                    text
+                })
+                .collect();
             if waiting_for_claude(st) {
                 all.push(tr("Claude: waiting for usage").into());
             }

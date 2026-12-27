@@ -215,6 +215,7 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
+    BrowserUsage,
     /// Ask for a new version now.
     LookForUpdate,
     Update,

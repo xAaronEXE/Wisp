@@ -336,6 +336,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        jobs::watch_usage(&a.link);
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -1044,6 +1045,7 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::UsageChanged => self.after(Tick::Limits, 50),
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
                     (st.accounts, st.found) = (accounts, found);

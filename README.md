@@ -19,10 +19,50 @@ Tide (teal). Choose Live for a blurred desktop backdrop. Tint controls how much
 of that backdrop shows through. Dark, Light and Like Windows still support custom accents.
 The Start button, Windows shortcut and app panels share the flowing W symbol.
 
-## Claude usage
+## Live usage for Claude, Gemini and Grok
 
-Wisp checks Claude Desktop's local `plan-usage-history.json` once a minute
-while the AI limits pill is enabled. The newest available reading wins when
+Wisp checks for changes to local usage files every two seconds. Codex continues
+to use its own session records. Hover over the AI pill to see the age of older
+readings. The first four services appear on the bar by default. Change individual
+accounts under **Settings → AI limits**.
+
+### Optional browser connection
+
+1. In the installed app, open **Settings → AI limits → Claude · Gemini · Grok → Set up**.
+   This registers a per-user native messaging host for Chrome and Edge and opens
+   the Wisp Usage extension folder. It does not modify browser profiles.
+2. In `edge://extensions` or `chrome://extensions`, enable Developer mode,
+   choose **Load unpacked**, and select that folder. Review the permissions.
+3. Open [Claude usage](https://claude.ai/settings/usage), [Gemini](https://gemini.google.com/)
+   under **Settings → Usage**, or the [Grok dashboard](https://grok.com/dashboard).
+   On each tab, click the Wisp extension while the usage percentages are visible.
+   **ON** means Wisp acknowledged a sample. **?** means check the page and **!**
+   means check the native host setup.
+4. Leave the selected pages open. Click again to stop or close the tab.
+   Reconnect after a browser restart. Remove the extension in browser settings
+   to disable it. Uninstalling Wisp removes its host registration.
+
+The extension checks the selected view for changed percentages every 2.5 seconds.
+Inactive Claude and Grok usage tabs can reload every two minutes. Gemini's
+usage panel must stay open and may need a manual refresh. Background tabs can
+be throttled. The reader expects English usage labels and percentages, and
+page layout changes can affect it. It does not query private APIs or export
+page text or credentials. The extension keeps the selected tab URL in browser
+session storage while connected. Wisp receives the provider and percentages.
+These readings expire after 30 minutes without a new sample. Older local
+sources may then become visible again. A reading is a snapshot of what the
+provider displayed, not a live billing guarantee.
+
+Local tools may also write `claude.json`, `gemini.json` or `grok.json` inside
+`%LOCALAPPDATA%\WispDesktop\usage`. Each accepts `{"used_percentage":25}`
+or `{"remaining_percentage":75}`, with optional Unix seconds `seen` and
+`resets_at`. Gemini also accepts `buckets` entries with `modelId`,
+`remainingFraction` and optional `resetTime`. Other services can use
+the JSON file or HTTPS source option under **AI limits**.
+
+### Claude Desktop and Claude Code
+
+Wisp watches Claude Desktop's local `plan-usage-history.json`. The newest available reading wins when
 Claude Code also reports limits. Desktop samples can lag behind the service.
 See **Settings → AI limits → Claude Desktop** for the sample age. Wisp drops
 five-hour and weekly readings after five hours and seven days respectively.
@@ -117,7 +157,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **216 passed**, including the optional game-history test. Details
+`target/release/wisp-standalone.exe`. Tests: **219 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

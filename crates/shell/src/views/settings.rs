@@ -378,6 +378,9 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
+            l.button("Claude · Gemini · Grok", tr("Set up the optional browser extension for usage pages"), tr("Set up"), Act::BrowserUsage);
+            l.note(tr("Load the folder as an unpacked extension. Click Wisp on each usage page to start or stop sharing percentages."));
+            l.note(tr("Inactive Claude and Grok usage tabs reload every two minutes while sharing. Keep Gemini Usage open."));
             match st.found.t3 {
                 _ if !cfg.ai.t3 => l.toggle("T3 Code", tr("Read local account limits"), false, |c| c.ai.t3 = true),
                 Some(n) => {

@@ -85,7 +85,7 @@ impl Plan {
     }
 }
 
-/// Where each account is shown. Unless told otherwise, the first account of each of the first three
+/// Where each account is shown. Unless told otherwise, the first account of each of the first four
 /// services is on the bar.
 pub fn seats(cfg: &Ai, plans: &[Plan]) -> Vec<Seat> {
     let mut makers: Vec<&str> = vec![];
@@ -96,7 +96,7 @@ pub fn seats(cfg: &Ai, plans: &[Plan]) -> Vec<Seat> {
             if first {
                 makers.push(&p.maker);
             }
-            cfg.accounts.get(&p.id).copied().unwrap_or(if first && makers.len() <= 3 { Seat::Bar } else { Seat::Panel })
+            cfg.accounts.get(&p.id).copied().unwrap_or(if first && makers.len() <= 4 { Seat::Bar } else { Seat::Panel })
         })
         .collect()
 }
@@ -144,6 +144,63 @@ fn moment(v: &Value) -> Option<i64> {
         t -= if z.starts_with('-') { -away } else { away };
     }
     Some(t)
+}
+
+/// Live local quota feeds. No missing value is treated as a full or empty quota.
+pub fn live(provider: &str, data: &str, modified: i64, now: i64) -> Option<Plan> {
+    let name = match provider {
+        "claude" => "Claude",
+        "gemini" => "Gemini",
+        "grok" => "Grok",
+        _ => return None,
+    };
+    let v: Value = serde_json::from_str(data).ok()?;
+    let seen = match v.get("seen") {
+        Some(t) => moment(t)?,
+        None => modified,
+    };
+    if seen <= 0 || seen > now || now - seen >= 1800 {
+        return None;
+    }
+    let mut windows = Vec::new();
+    let mut add = |w: &Value, label: &str, duration: i64| -> Option<()> {
+        let used = if let Some(f) = w.get("remainingFraction") {
+            (1.0 - f.as_f64()?) * 100.0
+        } else if let Some(left) = w.get("remaining_percentage") {
+            100.0 - left.as_f64()?
+        } else {
+            w.get("used_percentage")?.as_f64()?
+        };
+        let reset = match w.get("resets_at").or_else(|| w.get("resetTime")) {
+            Some(t) if !t.is_null() => {
+                let end = moment(t)?;
+                if end <= now {
+                    return None;
+                }
+                end
+            }
+            _ => 0,
+        };
+        if !(0.0..=100.0).contains(&used) {
+            return None;
+        }
+        windows.push(Window { label: label.chars().filter(|c| !c.is_control()).take(48).collect(), used: used as f32, resets_at: reset, length: duration });
+        Some(())
+    };
+    if provider == "gemini" && v.get("buckets").is_some() {
+        for b in v.get("buckets")?.as_array()?.iter().take(32) {
+            add(b, b.get("modelId").and_then(Value::as_str).unwrap_or_default(), DAY);
+        }
+    } else if let Some(limits) = v.get("rate_limits") {
+        for (key, duration) in [("five_hour", 18000), ("seven_day", 7 * DAY)] {
+            if let Some(w) = limits.get(key) {
+                add(w, "", duration);
+            }
+        }
+    } else {
+        add(&v, "", if provider == "grok" { 7 * DAY } else { 0 })?;
+    }
+    (!windows.is_empty()).then(|| Plan { id: provider.into(), name: name.into(), maker: name.into(), windows, seen, spare: 0 })
 }
 
 /// Desktop records percentages and sample times, but no reset timestamps.
@@ -284,6 +341,19 @@ mod tests {
         Window { label: String::new(), used, resets_at, length }
     }
     #[test]
+    fn live_buckets_require_real_percentages_and_respect_expiry() {
+        let data = r#"{"buckets":[{"modelId":"Pro","remainingFraction":0.75},{"remainingAmount":4},{"remainingFraction":2}]}"#;
+        let p = live("gemini", data, 100, 100).unwrap();
+        assert_eq!(p.windows.len(), 1);
+        assert_eq!(p.windows[0].used, 25.0);
+        assert_eq!(p.windows[0].label, "Pro");
+        assert!(live("gemini", data, 100, 1900).is_none());
+        assert!(live("grok", r#"{"used_percentage":0,"resets_at":99}"#, 100, 100).is_none());
+        assert!(live("grok", r#"{"remaining_percentage":101}"#, 100, 100).is_none());
+        assert_eq!(live("grok", r#"{"remaining_percentage":70}"#, 100, 100).unwrap().windows[0].used, 30.0);
+    }
+
+    #[test]
     fn desktop_usage_tracks_latest_sample_and_expires_windows() {
         let data = r#"{"version":2,"samples":[{"t":200000,"u":{"fh":4,"sd":3}},{"t":100000,"u":{"fh":99}}]}"#;
         let p = claude_desktop(data, 250).unwrap();
@@ -357,7 +427,7 @@ mod tests {
         let p = |id: &str, maker: &str| Plan { id: id.into(), maker: maker.into(), ..Default::default() };
         let all = [p("a", "A"), p("a2", "A"), p("b", "B"), p("c", "C"), p("d", "D")];
         let mut cfg = Ai::default();
-        assert_eq!(seats(&cfg, &all), [Seat::Bar, Seat::Panel, Seat::Bar, Seat::Bar, Seat::Panel]);
+        assert_eq!(seats(&cfg, &all), [Seat::Bar, Seat::Panel, Seat::Bar, Seat::Bar, Seat::Bar]);
         cfg.accounts = [("a".to_string(), Seat::Hidden), ("a2".to_string(), Seat::Bar)].into();
         assert_eq!(seats(&cfg, &all)[..2], [Seat::Hidden, Seat::Bar]);
     }

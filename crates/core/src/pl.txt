@@ -518,3 +518,7 @@ Tide = Przypływ
 Usage received from Claude Code = Odebrano dane użycia z Claude Code
 Waiting for Claude Code to report limits after a response = Oczekiwanie na limity po odpowiedzi Claude Code
 Claude: waiting for usage = Claude: oczekiwanie na dane
+Set up = Skonfiguruj
+Set up the optional browser extension for usage pages = Skonfiguruj opcjonalne rozszerzenie do stron z limitami
+Load the folder as an unpacked extension. Click Wisp on each usage page to start or stop sharing percentages. = Wczytaj folder jako rozpakowane rozszerzenie. Kliknij Wisp na stronie limitów, aby włączyć lub wyłączyć udostępnianie procentów.
+Inactive Claude and Grok usage tabs reload every two minutes while sharing. Keep Gemini Usage open. = Nieaktywne karty limitów Claude i Grok odświeżają się co dwie minuty. Pozostaw otwarty widok użycia Gemini.

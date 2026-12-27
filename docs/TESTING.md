@@ -2,7 +2,9 @@
 
 ## Startup and game-mode regression checks
 
-The reviewed source passed 216 tests on Windows with game history available.
+The reviewed source passed 219 Rust tests on Windows with game history available.
+Run `node --test browser/worker.test.cjs` for five additional extension checks.
+These use sample page text. Signed-in usage pages require a separate manual check.
 Claude Desktop tests cover sample ordering, missing data after account changes,
 zero and invalid percentages, and separate five-hour and weekly expiry.
 Run the optional game-history test only on a host with a populated Windows game list.
