@@ -69,7 +69,7 @@ fn main() {
                 wait(4000);
             }
             "power" => {
-                println!("{:?} {:?}", power::battery(), power::mode());
+                println!("{:?} {:?}", power::battery(), power::mode(&power::plans()));
                 println!("{:?}", power::plans());
                 let tx = power::brightness(show("screens"));
                 let _ = tx.send(power::Cmd::Refresh);

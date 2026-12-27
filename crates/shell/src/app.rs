@@ -1546,7 +1546,19 @@ impl App {
         self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
     }
 
+    pub(crate) fn refresh_power_options(&mut self) {
+        let plans = power::plans();
+        let mode = power::mode(&plans);
+        if plans != self.st.plans || mode != self.st.mode {
+            self.st.plans = plans;
+            self.st.mode = mode;
+            self.dirty |= topic::POWER;
+        }
+    }
     fn power(&mut self) {
+        if matches!(self.panel(), Some(What::Quick(Quick::Main | Quick::Power))) {
+            self.refresh_power_options();
+        }
         let b = power::battery();
         if b != self.st.battery {
             self.st.battery = b;
@@ -1674,8 +1686,7 @@ impl App {
                 self.st.now = util::local_now();
             }
             What::Quick(q) => {
-                self.st.mode = power::mode();
-                self.st.plans = power::plans();
+                self.refresh_power_options();
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
                     Quick::Wifi | Quick::Bluetooth => {

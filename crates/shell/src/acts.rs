@@ -302,15 +302,14 @@ impl App {
                 self.dirty |= topic::SOUND;
             }
             Act::Mode(m) => {
-                power::set_mode(m);
-                self.st.mode = power::mode();
-                self.dirty |= topic::POWER;
+                if power::mode(&power::plans()).is_some() {
+                    power::set_mode(m);
+                }
+                self.refresh_power_options();
             }
             Act::Plan(id) => {
                 power::set_plan(id);
-                self.st.plans = power::plans();
-                self.st.mode = power::mode();
-                self.dirty |= topic::POWER;
+                self.refresh_power_options();
             }
 
             Act::Tray(i) => {

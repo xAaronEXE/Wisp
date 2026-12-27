@@ -43,17 +43,21 @@ const BETTER: GUID = GUID::from_u128(0x3af9b8d9_7c97_431d_ad78_34a8bfea439f);
 const BEST: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
 
 fn powrprof(name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
-    unsafe { GetProcAddress(LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?, name) }
+    unsafe { GetProcAddress(GetModuleHandleW(w!("powrprof.dll")).ok()?, name) }
 }
 /// The slider in Windows' power settings. `None` when the current plan has no modes.
-pub fn mode() -> Option<Mode> {
+pub fn mode(plans: &[Plan]) -> Option<Mode> {
+    if !supports_mode(plans) {
+        return None;
+    }
     unsafe {
         let f: unsafe extern "system" fn(*mut GUID) -> u32 = std::mem::transmute(powrprof(s!("PowerGetEffectiveOverlayScheme"))?);
         let mut g = GUID::zeroed();
         (f(&mut g) == 0).then_some(match g {
             EFFICIENCY => Mode::Efficiency,
             BEST | BETTER => Mode::Performance,
-            _ => Mode::Balanced,
+            id if id == GUID::zeroed() => Mode::Balanced,
+            _ => return None,
         })
     }
 }
@@ -75,6 +79,11 @@ pub struct Plan {
     pub id: u128,
     pub name: String,
     pub active: bool,
+}
+// A zero overlay on High performance or Power saver does not mean Balanced.
+const BALANCED_PLAN: u128 = 0x381b4222_f694_41f0_9685_ff5bb260df2e;
+fn supports_mode(plans: &[Plan]) -> bool {
+    plans.iter().any(|p| p.active && p.id == BALANCED_PLAN)
 }
 pub fn plans() -> Vec<Plan> {
     unsafe {
@@ -339,6 +348,15 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn power_modes_depend_on_the_active_plan_id_not_its_display_name() {
+        let mut plans = [Plan { id: BALANCED_PLAN, name: "Custom label".into(), active: false }, Plan { id: 9, name: "Balanced".into(), active: true }];
+        assert_eq!(mode(&plans), None);
+        assert_eq!(mode(&[]), None);
+        plans[0].active = true;
+        plans[1].active = false;
+        assert!(supports_mode(&plans));
+    }
     fn screen(id: isize, name: &str, primary: bool) -> crate::util::Monitor {
         crate::util::Monitor { id, name: name.into(), x: 0, y: 0, w: 1920, h: 1200, scale: 1.0, primary }
     }
