@@ -146,6 +146,34 @@ fn moment(v: &Value) -> Option<i64> {
     Some(t)
 }
 
+/// Desktop records percentages and sample times, but no reset timestamps.
+pub fn claude_desktop(json: &str, now: i64) -> Option<Plan> {
+    let history: Value = serde_json::from_str(json).ok()?;
+    if history.get("version")?.as_u64()? != 2 {
+        return None;
+    }
+    let (seen, sample) = history
+        .get("samples")?
+        .as_array()?
+        .iter()
+        .filter_map(|s| {
+            let t = s.get("t")?.as_i64()? / 1000;
+            (t > 0 && t <= now).then_some((t, s))
+        })
+        .max_by_key(|(t, _)| *t)?;
+    // Never combine windows across samples or fall back across an account switch.
+    let usage = sample.get("u")?;
+    let mut windows = Vec::new();
+    for (key, length) in [("fh", 5 * 3600), ("sd", 7 * DAY)] {
+        if let Some(used) = usage.get(key).and_then(Value::as_f64) {
+            if now - seen < length && (0.0..=100.0).contains(&used) {
+                windows.push(Window { label: String::new(), used: used as f32, resets_at: 0, length });
+            }
+        }
+    }
+    (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
+}
+
 /// What Claude Code passes to a status line command on stdin.
 pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     let v: Value = serde_json::from_str(json).ok()?;
@@ -255,6 +283,27 @@ mod tests {
     fn win(used: f32, resets_at: i64, length: i64) -> Window {
         Window { label: String::new(), used, resets_at, length }
     }
+    #[test]
+    fn desktop_usage_tracks_latest_sample_and_expires_windows() {
+        let data = r#"{"version":2,"samples":[{"t":200000,"u":{"fh":4,"sd":3}},{"t":100000,"u":{"fh":99}}]}"#;
+        let p = claude_desktop(data, 250).unwrap();
+        assert_eq!(p.seen, 200);
+        assert_eq!(p.main(Number::Fullest, 250).unwrap().used, 4.0);
+        assert_eq!(p.windows[0].resets_at, 0);
+        assert_eq!(claude_desktop(data, 200 + 18000).unwrap().windows[0].used, 3.0);
+        assert!(claude_desktop(data, 200 + 7 * DAY).is_none());
+    }
+
+    #[test]
+    fn desktop_usage_respects_account_changes_and_validates_percentages() {
+        let data = r#"{"version":2,"samples":[{"t":100000,"u":{"fh":45}},{"t":200000,"u":{}}]}"#;
+        assert!(claude_desktop(data, 250).is_none());
+        let data = r#"{"version":2,"samples":[{"t":100000,"u":{"fh":101,"sd":0}}]}"#;
+        let p = claude_desktop(data, 250).unwrap();
+        assert_eq!(p.windows.len(), 1);
+        assert_eq!(p.windows[0].used, 0.0);
+    }
+
     #[test]
     fn reads_claude() {
         let p = claude(r#"{"model":{},"rate_limits":{"five_hour":{"used_percentage":34,"resets_at":1000},"seven_day":{"used_percentage":58.5,"resets_at":2000}}}"#, 5).unwrap();

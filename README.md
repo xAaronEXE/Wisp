@@ -19,10 +19,17 @@ Tide (teal). Choose Live for a blurred desktop backdrop. Tint controls how much
 of that backdrop shows through. Dark, Light and Like Windows still support custom accents.
 The Start button, Windows shortcut and app panels share the flowing W symbol.
 
-## Claude Code usage
+## Claude usage
+
+Wisp checks Claude Desktop's local `plan-usage-history.json` once a minute
+while the AI limits pill is enabled. The newest available reading wins when
+Claude Code also reports limits. Desktop samples can lag behind the service.
+See **Settings → AI limits → Claude Desktop** for the sample age. Wisp drops
+five-hour and weekly readings after five hours and seven days respectively.
+Desktop history does not include exact reset times.
 
 Connect the Claude Code status line under **Settings → AI limits**. In Names mode,
-**Claude —** means the link is configured but Claude Code has not supplied a current
+**Claude —** means the link is configured but neither source has supplied a current
 limit. Wisp stores only the usage percentages and reset times from the session and
 weekly windows. It does not read Claude credentials. If you move Wisp, use Connect
 again to point the status line to the current executable.
@@ -110,7 +117,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **214 passed**, including the optional game-history test. Details
+`target/release/wisp-standalone.exe`. Tests: **216 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

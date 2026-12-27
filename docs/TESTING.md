@@ -2,7 +2,9 @@
 
 ## Startup and game-mode regression checks
 
-The reviewed source passed 214 tests on Windows with game history available.
+The reviewed source passed 216 tests on Windows with game history available.
+Claude Desktop tests cover sample ordering, missing data after account changes,
+zero and invalid percentages, and separate five-hour and weekly expiry.
 Run the optional game-history test only on a host with a populated Windows game list.
 
 ```powershell

@@ -360,6 +360,8 @@ fn age(p: &std::path::Path) -> Option<i64> {
 /// What the search for limits came upon.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
+    pub claude_desktop: Option<i64>,
+    pub claude_code: bool,
     /// Accounts T3 Code knows; `None` when it is not on this PC.
     pub t3: Option<usize>,
     /// Accounts in each source of one's own.
@@ -390,6 +392,17 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             plan.windows.retain(|w| w.resets_at > os::util::now());
         }
         all.retain(|p| !p.windows.is_empty());
+        let claude_code = !all.is_empty();
+        let mut claude_desktop = None;
+        for (root, folder) in [("LOCALAPPDATA", r"Claude-Data\claude_pzs8sxrjxfjjc"), ("APPDATA", "Claude")] {
+            let Some(dir) = std::env::var_os(root) else { continue };
+            let file = PathBuf::from(dir).join(folder).join("plan-usage-history.json");
+            let Ok(text) = std::fs::read_to_string(file) else { continue };
+            if let Some(plan) = usage::claude_desktop(&text, os::util::now()) {
+                claude_desktop = Some(plan.seen.max(claude_desktop.unwrap_or_default()));
+                all.push(plan);
+            }
+        }
         if cfg.codex {
             all.extend(codex());
         }
@@ -398,7 +411,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         // It reads all accounts together, so one that stayed behind was removed there.
         let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
         t3.retain(|p| p.seen > newest - 86400);
-        let mut found = Found { t3: files.map(|_| t3.len()), own: vec![] };
+        let mut found = Found { claude_desktop, claude_code, t3: files.map(|_| t3.len()), own: vec![] };
         if cfg.t3 {
             all.extend(t3);
         }

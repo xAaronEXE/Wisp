@@ -388,8 +388,12 @@ fn rows(l: &mut List, p: Page) {
                     l.row("T3 Code", tr("Not on this PC. It knows the limits of all accounts you use in it"), 0.0);
                 }
             }
+            if let Some(seen) = st.found.claude_desktop {
+                let age = smooth_core::date::span((utc(st) - seen).max(0));
+                l.row("Claude Desktop", &format!("{} {}", tr("Last seen"), age), 0.0);
+            }
             if st.claude_ready {
-                let status = if st.accounts.iter().any(|p| p.id == "claude") { tr("Usage received from Claude Code") } else { tr("Waiting for Claude Code to report limits after a response") };
+                let status = if st.found.claude_code { tr("Usage received from Claude Code") } else { tr("Waiting for Claude Code to report limits after a response") };
                 l.row("Claude Code", status, 0.0);
             } else {
                 l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
