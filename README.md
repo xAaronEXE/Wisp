@@ -29,10 +29,10 @@ accounts under **Settings → AI limits**.
 ### Optional browser connection
 
 1. In the installed app, open **Settings → AI limits → Claude · Gemini · Grok → Set up**.
-   This registers a per-user native messaging host for Chrome and Edge and opens
-   the Wisp Usage extension folder. It does not modify browser profiles.
+   This registers a per-user native messaging host for Chrome and Edge and shows
+   instructions inside Wisp. Choose **Copy path** to copy the extension folder path.
 2. In `edge://extensions` or `chrome://extensions`, enable Developer mode,
-   choose **Load unpacked**, and select that folder. Review the permissions.
+   choose **Load unpacked**, and paste the path in the folder picker. Review the permissions.
 3. Open [Claude usage](https://claude.ai/settings/usage), [Gemini](https://gemini.google.com/)
    under **Settings → Usage**, or the [Grok dashboard](https://grok.com/dashboard).
    On each tab, click the Wisp extension while the usage percentages are visible.

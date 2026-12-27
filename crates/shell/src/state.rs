@@ -216,6 +216,7 @@ pub enum Act {
     Autostart(bool),
     ClaudeSetup,
     BrowserUsage,
+    CopyUsagePath,
     /// Ask for a new version now.
     LookForUpdate,
     Update,
@@ -423,6 +424,8 @@ pub struct State {
     /// The main one of the screens with a bar.
     pub main: isize,
     pub claude_ready: bool,
+    pub usage_setup: Option<String>,
+    pub usage_path_copied: bool,
     pub autostart: bool,
 }
 
@@ -503,6 +506,8 @@ impl State {
             monitor: 0,
             main: 0,
             claude_ready: false,
+            usage_setup: None,
+            usage_path_copied: false,
             autostart: false,
         }
     }

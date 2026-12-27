@@ -378,9 +378,19 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
-            l.button("Claude · Gemini · Grok", tr("Set up the optional browser extension for usage pages"), tr("Set up"), Act::BrowserUsage);
-            l.note(tr("Load the folder as an unpacked extension. Click Wisp on each usage page to start or stop sharing percentages."));
-            l.note(tr("Inactive Claude and Grok usage tabs reload every two minutes while sharing. Keep Gemini Usage open."));
+            if let Some(folder) = &st.usage_setup {
+                l.button("Claude · Gemini · Grok", tr("Finish setup in Edge or Chrome"), tr("Hide steps"), Act::BrowserUsage);
+                l.section(tr("1. Open your browser’s extensions page"));
+                l.note("Edge     edge://extensions\nChrome     chrome://extensions");
+                l.section(tr("2. Turn on Developer mode and choose Load unpacked"));
+                l.button(tr("Paste the folder path into the folder picker"), "Wisp Usage", if st.usage_path_copied { tr("Copied") } else { tr("Copy path") }, Act::CopyUsagePath);
+                l.section(tr("3. Share a usage page"));
+                l.note(tr("Open Usage in Claude or Gemini settings, or open the Grok dashboard. Click the Wisp extension on that tab. ON confirms a reading."));
+                l.note(tr("Inactive Claude and Grok usage tabs reload every two minutes while sharing. Keep Gemini Usage open."));
+                l.button(tr("Extension files"), "", tr("Open folder"), Act::Url(folder.clone()));
+            } else {
+                l.button("Claude · Gemini · Grok", tr("Set up the optional browser extension for usage pages"), tr("Set up"), Act::BrowserUsage);
+            }
             match st.found.t3 {
                 _ if !cfg.ai.t3 => l.toggle("T3 Code", tr("Read local account limits"), false, |c| c.ai.t3 = true),
                 Some(n) => {
