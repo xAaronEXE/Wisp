@@ -45,6 +45,7 @@ pub enum Tick {
     /// Is anything covering a screen?
     Look,
     Cover,
+    VerifyStrip,
     Tip,
     /// The pointer left a preview.
     Unhover,
@@ -589,6 +590,11 @@ impl App {
             }
             Tick::Cover if !self.run.standalone => taskbar::cover(),
             Tick::Cover => {}
+            Tick::VerifyStrip => {
+                for s in &mut self.screens {
+                    s.repair_strip(&self.st);
+                }
+            }
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -1298,6 +1304,10 @@ impl App {
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial && !self.run.standalone;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
+        }
+        // Explorer can miss a secondary appbar during takeover. Retry once, after the queue settles.
+        if on {
+            self.later(Tick::VerifyStrip, 4000);
         }
     }
 

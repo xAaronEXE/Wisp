@@ -2,7 +2,8 @@
 
 ## Startup and game-mode regression checks
 
-The reviewed source passed 219 Rust tests on Windows with game history available.
+The reviewed source passed 220 Rust tests on Windows with game history available.
+The stacked display regression checks the reserved edge with negative coordinates.
 Run `node --test browser/worker.test.cjs` for five additional extension checks.
 These use sample page text. Signed-in usage pages require a separate manual check.
 Claude Desktop tests cover sample ordering, missing data after account changes,

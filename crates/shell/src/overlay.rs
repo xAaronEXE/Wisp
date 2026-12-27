@@ -299,6 +299,13 @@ impl Overlay {
     pub fn forget_strip(&mut self) {
         self.strip = None;
     }
+    pub fn repair_strip(&mut self, st: &State) {
+        let height = (layout::STRIP * self.scale).round() as i32;
+        if self.strip.as_ref().is_some_and(|s| s.missing(self.m.id, st.cfg.bar.edge == Edge::Top, height)) {
+            self.forget_strip();
+            self.reserve(st, true);
+        }
+    }
 
     /// Bring everything on this screen in line with the state.
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {

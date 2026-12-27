@@ -157,7 +157,7 @@ cargo build --release --locked
 ```
 
 Binaries: `target/release/wisp.exe`, `target/release/wisp-recover.exe`,
-`target/release/wisp-standalone.exe`. Tests: **219 passed**, including the optional game-history test. Details
+`target/release/wisp-standalone.exe`. Tests: **220 passed**, including the optional game-history test. Details
 in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation

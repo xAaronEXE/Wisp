@@ -185,7 +185,15 @@ pub fn settle() {
 pub struct Strip {
     hwnd: isize,
 }
+fn short_strip(info: &MONITORINFO, top: bool, height: i32) -> bool {
+    let gap = if top { info.rcWork.top - info.rcMonitor.top } else { info.rcMonitor.bottom - info.rcWork.bottom };
+    gap < height
+}
 impl Strip {
+    pub fn missing(&self, monitor: isize, top: bool, height: i32) -> bool {
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe { GetMonitorInfoW(HMONITOR(monitor as _), &mut info).as_bool() && short_strip(&info, top, height) }
+    }
     pub fn new(hwnd: isize, message: u32) -> Strip {
         ask(move || {
             let mut d = data(crate::util::hwnd(hwnd));
@@ -242,6 +250,18 @@ pub fn place(args: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_retry_the_missing_edge_on_stacked_displays() {
+        let mut info = MONITORINFO::default();
+        info.rcMonitor.top = -1080;
+        info.rcWork.top = -1080;
+        assert!(short_strip(&info, false, 46));
+        info.rcWork.bottom = -46;
+        assert!(!short_strip(&info, false, 46));
+        assert!(short_strip(&info, true, 46));
+        info.rcWork.top = -1032;
+        assert!(!short_strip(&info, true, 46));
+    }
     #[test]
     fn nobody_waits_for_an_explorer_that_does_not_answer() {
         let (tx, rx) = channel::<()>();
